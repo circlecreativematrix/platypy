@@ -1,0 +1,4 @@
+commands: 
+  - {"ts": 0, "dur": 250, "note": 66, "ch": 0, "hold": 0}
+  - {"ts": 5000,"dur": 2000, "note": 26, "ch": 0, "hold": 0}
+  - {"ts": 0, "dur": 250, "note": 35, "ch": 0,"hold": 0}
