@@ -412,7 +412,8 @@ class ConvertNote():
                 3: 2*2+1,
                 4: 2*3+1,
                 5: 2*4+1,
-                6: 2*5+1
+                6: 2*5+1,
+                7: 2*5+1*2
 
             },
             # natural minor
@@ -466,11 +467,17 @@ class ConvertNote():
             }
         }
         self.start_note = self.midi_note["c4"]  # HARDCODED
-
-
+        self.key_type = self.types["natural_minor"]
+    def set_start_note(self, note):
+        self.start_note = self.midi_note[note]
+    def set_key_type (self, type):
+        # TODO: come up with things here
+        self.key_type = self.types[type]    
     def calculateOffset(self, my_note):
         minus = 1
-        if(my_note < 0):
+        if(my_note == ''):
+            return [0, 0, 0]
+        if(int(my_note) < 0):
             minus = -1
 
         note = math.floor(my_note) % 7
@@ -485,11 +492,11 @@ class ConvertNote():
         print([offset, note, minus])
         return [offset, note, minus]
 
-    def handle_melodic(self, note=None, sharpflat=0):
+    def handle_key_type(self, note=None, sharpflat=0):
         [offset, note, minus] = self.calculateOffset(note)
 
         added_offsets = self.start_note + sharpflat + offset*minus
-        note_shift = self.types["major"].get(note, None)
+        note_shift = self.key_type.get(note, None)
         print(added_offsets, note_shift, note)
         if(note_shift is None):
             return None

@@ -15,8 +15,8 @@ from ConvertNote import ConvertNote
 # note or midi_note, or  direct_note , note overrides midi_note, direct_note overrides all. 
 # note, sharp or flat depending on negative or positive, offset + /- the current
 # vol : 0-100
-note_data = {"header": {"tempo": 120, "signature": [4, 4],
-                        "name": "test_obviously", "key": ["c4$", "major"]},
+note_data = {"header": {"tempo": 120, "start_key": "c3", "key_type": "major",
+                        "name": "test_obviously"},
              "commands": [
                  {"command": "change_start_key", "value": "c4"}, # todo 
                   {"command": "change_key_type", "value": "major"}, # todo
@@ -27,7 +27,10 @@ note_data = {"header": {"tempo": 120, "signature": [4, 4],
                            "midi_note": 24, "ch": 0, "hold": 0},
                           {"ts": 0, "dur": 250, "midi_note": 35, "ch": 0, "hold": 0}]}
 class ShowTime():
-    def __init__(self): 
+    def __init__(self):
+        self.index = 0
+        self.hold_index = 1 
+        self.sustain_hold = {}
         self.convert = ConvertNote()
         self.channel_times = {1: 0, 2: 0, 3: 0}
         self.start_time = self.get_cur_time()
@@ -55,19 +58,32 @@ class ShowTime():
 
         sleep(time)
         port.send(msg)
+        if(msg.type == "note_on"):
+            self.index +=1 
         if not ignore_logging:
-            print('sending note', self.convert.midi_to_letter[msg.note], msg)
+            print('note:',self.index, self.convert.midi_to_letter[msg.note], msg)
+
         return
 
 
     def thread_on(self, port, note_data):
         convert = ConvertNote()
+        header = note_data.get('header', {})
+        start_key = header.get("start_key", None)
+        key_type = header.get("key_type", None)
+        if start_key:
+            convert.set_start_note(start_key)
+        if key_type:
+            convert.set_key_type(key_type)
+        prev_hold = 0 
         for note in note_data["commands"]:
             pass_note = None
             ch = note.get("ch", 0)
             wait = self.channel_times[ch%len(self.channel_times)]  # timestamp + this for start time
-            if not note.get("hold", 0):
-                self.channel_times[ch] = wait + note["dur"]
+            current_hold = note.get("hold", 0)
+            if not current_hold or prev_hold != current_hold:
+                self.channel_times[ch] = wait + note.get("dur", 0)
+                prev_hold = current_hold
             if note.get("midi_note", None) == -1:
                 # a rest has appeared!
                 continue
@@ -77,7 +93,7 @@ class ShowTime():
                 wait = (self.start_time + note["ts"])
            
             if note.get("note", None) != None:
-                pass_note = convert.handle_melodic(note.get("note"), note.get('half_steps', 0))
+                pass_note = convert.handle_key_type(note.get("note"), note.get('half_steps', 0))%127
             else:
                 pass_note = note.get("midi_note", None)
             wait = (wait - self.get_cur_time())/1000  # amount to wait
@@ -86,15 +102,109 @@ class ShowTime():
             #print(note["vol"], "volume")
             msg = mido.Message('note_on', note=min(pass_note,127), channel=ch, velocity= int(note.get("vol", 64)))
             x = threading.Thread(target=self.thread_waiting, args=(msg, wait, port,))
-            msg_off = mido.Message('note_off', note=pass_note, channel=ch)
+            msg_off = mido.Message('note_off', note=pass_note, channel=ch, velocity =int(note.get("vol", 64)) )
             # wait this many before sending off note
-            wait_off = wait + note["dur"]/1000
-            #print(wait, wait_off, 'wait,waitoff', "diff", wait_off-wait)
-            off = threading.Thread(target=self.thread_waiting,
-                                args=(msg_off, wait_off, port, True,))
-            off.start()
+            wait_off = wait + note.get("dur", 0)/1000
+            sustain = note.get("sustain", None)
+            if sustain: 
+                if sustain == 1: 
+                    self.sustain_hold[pass_note] = msg_off
+                if sustain == 2: # clear sustained items 
+                    for k,v in self.sustain_hold.items():
+                        port.send(v)
+                    self.sustain_hold = {}
+            else:
+                #print(wait, wait_off, 'wait,waitoff', "diff", wait_off-wait)
+                off = threading.Thread(target=self.thread_waiting,
+                                 args=(msg_off, wait_off, port, False,))
+                off.start()
             x.start()
         return True
+
+    # csv commands
+    def convert_beat_to_dur_single(self, beat, bpm):
+        bps = bpm / 60.0
+        spb = 1/ bps # seconds per beat
+        mspb = 1000 * spb # ms per beat
+        # get first 
+        # get second
+        str_beat = str(beat).split(".")
+        # assuming no non-decimal numbers
+        # assuming last is not zero
+        fraction = int(str_beat[0])/float(str_beat[1])
+        if fraction < 0 : 
+            # its a rest if its negative! 
+            #print('added_midi_note -1 ')
+            return {"dur": fraction * mspb *4*-1, "midi_note": -1}
+        else:
+            return {"dur": fraction * mspb*4 }
+
+    def convert_beat_to_dur(self, obj, bpm):
+        beat = obj.get('beat', None)
+        if not beat: 
+            return 1
+        bps = bpm / 60.0
+        spb = 1/ bps # seconds per beat
+        mspb = 1000 * spb # ms per beat
+        # get first 
+        # get second
+        str_beat = str(beat).split(".")
+        # assuming no non-decimal numbers
+        # assuming last is not zero
+        fraction = int(str_beat[0])/float(str_beat[1])
+        if fraction < 0 : 
+            # its a rest if its negative! 
+            obj["midi_note"] = -1
+            #print('added_midi_note -1 ')
+            del obj['note']
+            obj['dur'] =  fraction * mspb *-1
+        else:
+            obj['dur'] =  fraction * mspb 
+
+    def convert_list_beats_to_durs(self, list_notes, tempo ):
+        for obj in list_notes:
+            self.convert_beat_to_dur(obj, tempo) 
+            if(obj.get('note', None) is not None) and obj['note'] != '':
+                obj['note'] = int(obj['note'])
+
+    def convert_to_proper_list(self, list_notes, tempo):
+        return {"header": {"tempo": tempo, "start_key":"d4", "key_type": 'harmonic_minor'},
+                            "name": "", "commands": [*list_notes]}
+
+    def chord_maker(self, item, hold = 1):
+        root = item.get('note', None)
+        if not root: 
+            return []
+        result_data = []
+        type = {}
+        type[1] = [root , root+ 2 , root+ 4 ]
+        type[2] = [root, root+ 3, root+5 ]
+        type[3] = [root -1 , root+1 , root+4 ]
+        type[4] = [root -3 , root, root + 4 ] 
+        type[5] = [root -7 , root-3, root ,root-3,root, root-3 ] 
+        for i in range(0,len(type[int(item['chord'])])):
+            inner_note ={
+                "note": type[int(item['chord'])][i],
+                "dur" : item['dur']
+            }
+            if(hold or item["hold"]):
+                inner_note['hold'] = self.hold_index
+            result_data.append(inner_note)
+        self.hold_index +=1 
+        return result_data
+
+
+    def add_read_chords(self, list_data, hold = 1):
+        results = []
+        for item in list_data:
+            if item.get('chord', '') != '' and item.get('note', None):
+                # get data for chord maker 
+                results += self.chord_maker(item, hold)
+            else:
+                results.append(item)
+        return results
+
+
 
 if __name__ == "__main__":
     show = ShowTime()
@@ -117,4 +227,4 @@ if __name__ == "__main__":
     # x.join()
     logging.info("Main    : all done")
     print("length",len(note_data["commands"]))
-    sleep(8)
+    sleep(10)
