@@ -55,12 +55,12 @@ def generate_pi_song():
     indexes = { 4: 0, 8: 0 } 
     for digit in digits:
         if digit == 4:
-            #digit = 1
-            #notes += explore_part_of_pi(indexes[4], i,digits, beats, tempo)
+            digit = 1
+            notes += explore_part_of_pi(indexes[4], i,digits, beats, tempo)
             indexes[4] = i
         elif digit == 8:
-            #digit = 1
-            #notes += explore_part_of_pi(indexes[8], i,digits,  beats, tempo)
+            digit = 1
+            notes += explore_part_of_pi(indexes[8], i,digits,  beats, tempo)
             indexes[8] = i
         else: 
             notes.append( {

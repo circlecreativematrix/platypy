@@ -3,6 +3,7 @@ import threading
 import yaml
 from datetime import datetime
 import mido
+rtmidi = mido.Backend('mido.backends.rtmidi')
 from time import sleep
 from ConvertNote import ConvertNote
 # datastamp unix epoch time millis
@@ -15,8 +16,8 @@ from ConvertNote import ConvertNote
 # note or midi_note, or  direct_note , note overrides midi_note, direct_note overrides all. 
 # note, sharp or flat depending on negative or positive, offset + /- the current
 # vol : 0-100
-note_data = {"header": {"tempo": 120, "start_key": "c3", "key_type": "major",
-                        "name": "test_obviously"},
+note_data = {"header": {"tempo": 120, "signature": [4, 4],
+                                "name": "test_obviously", "key": ["c4$", "major"]},
              "commands": [
                  {"command": "change_start_key", "value": "c4"}, # todo 
                   {"command": "change_key_type", "value": "major"}, # todo
@@ -32,7 +33,7 @@ class ShowTime():
         self.hold_index = 1 
         self.sustain_hold = {}
         self.convert = ConvertNote()
-        self.channel_times = {1: 0, 2: 0, 3: 0}
+        self.channel_times = {1: 0, 2: 0, 3: 0, 4: 0}
         self.start_time = self.get_cur_time()
         #print(start_time)
         # 7:29 -7:34, took about a minute to startup, but that was probably going through all the
@@ -208,14 +209,42 @@ class ShowTime():
 
 if __name__ == "__main__":
     show = ShowTime()
-    note_data = show.use_file("dat.json")
-    
+    note_data = {"header": {"tempo": 120, "signature": [4, 4],
+                        "name": "test_obviously", "key": ["c4$", "major"]},
+                "commands": [{ "dur": 250, "note": 11},
+                            { "dur": 250, 
+                            "note": 1, "ch": 0, "hold": 0, "vol": 44},
+                            { "dur": 250, 
+                            "midi_note":0, "note": 2, "ch": 0, "hold": 0, "vol": 44},
+                            { "dur": 250, 
+                            "midi_note":0, "note": 3, "ch": 0, "hold": 0, "vol": 44},
+                            { "dur": 250, 
+                            "midi_note":0, "note": 4, "ch": 0, "hold": 0, "vol": 44},
+                            { "dur": 250, 
+                            "midi_note":0, "note": 5, "ch": 0, "hold": 0, "vol": 44},
+                            { "dur": 250, 
+                            "midi_note":0, "note": 6, "ch": 0, "hold": 0, "vol": 44},
+                            { "dur": 250, 
+                            "midi_note":0, "note": 7, "ch": 0, "hold": 0, "vol": 44},
+                            { "dur": 250, 
+                            "midi_note":0, "note": 8, "ch": 0, "hold": 0, "vol": 44},
+                            { "dur": 250, 
+                            "midi_note":0, "note": 9, "ch": 0, "hold": 0, "vol": 44},
+                            { "dur": 250, 
+                            "midi_note":0, "note": 10, "ch": 0, "hold": 0, "vol": 44},
+                            { "dur": 250, 
+                            "midi_note":0, "note": 11, "ch": 0, "hold": 0, "vol": 44},
+                            ]}
+
 
     format = "%(asctime)s: %(message)s"
     logging.basicConfig(format=format, level=logging.INFO,
                         datefmt="%H:%M:%S")
+
+  
     logging.info("Main    : before creating thread")
-    output_port = mido.get_output_names()[1]
+    output_port = mido.get_output_names()[0]
+    print(mido.get_output_names(), 'output port')
     port = mido.open_output(output_port)
     print(output_port)
     x = threading.Thread(target=show.thread_on, args=(port, note_data,))
