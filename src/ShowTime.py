@@ -3,6 +3,7 @@ import threading
 import yaml
 from datetime import datetime
 import mido
+import math
 rtmidi = mido.Backend('mido.backends.rtmidi')
 from time import sleep
 from ConvertNote import ConvertNote
@@ -29,6 +30,8 @@ note_data = {"header": {"tempo": 120, "signature": [4, 4],
                           {"ts": 0, "dur": 250, "midi_note": 35, "ch": 0, "hold": 0}]}
 class ShowTime():
     def __init__(self):
+        self.start_buffer = []
+        self.i = 0
         self.index = 0
         self.hold_index = 1 
         self.sustain_hold = {}
@@ -40,8 +43,11 @@ class ShowTime():
         # assuming only 5 channels
         for i in range(0, 7):
             self.channel_times[i] = self.start_time
-
-
+    def start(self):
+        for thread in self.start_buffer:
+            if not thread.is_alive():
+                 thread.start()
+        
     def get_cur_time(self):
         dt = datetime.now().utcnow().timestamp()
         return dt*1000
@@ -61,7 +67,7 @@ class ShowTime():
         port.send(msg)
         if(msg.type == "note_on"):
             self.index +=1 
-        if not ignore_logging:
+        if not ignore_logging and msg.type != "note_off":
             print('note:',self.index, self.convert.midi_to_letter[msg.note], msg)
 
         return
@@ -72,19 +78,30 @@ class ShowTime():
         header = note_data.get('header', {})
         start_key = header.get("start_key", None)
         key_type = header.get("key_type", None)
+        note_to_key = header.get("note_to_key", None)
+        halfstep_offset = header.get('halfstep_offset', None)
+        print("notekey", note_to_key)
         if start_key:
             convert.set_start_note(start_key)
         if key_type:
             convert.set_key_type(key_type)
-        prev_hold = 0 
+
         for note in note_data["commands"]:
+            
             pass_note = None
+            beat = note.get('beat', None)
+            named = note.get('named', None)
             ch = note.get("ch", 0)
+            
             wait = self.channel_times[ch%len(self.channel_times)]  # timestamp + this for start time
             current_hold = note.get("hold", 0)
-            if not current_hold or prev_hold != current_hold:
+            if named:
+                note['midi_note'] = convert.midi_note[named]
+            if beat: 
+                note  = {**note , **self.convert_beat_to_dur_single(beat, header['tempo'])}
+            if not current_hold :
                 self.channel_times[ch] = wait + note.get("dur", 0)
-                prev_hold = current_hold
+
             if note.get("midi_note", None) == -1:
                 # a rest has appeared!
                 continue
@@ -92,20 +109,28 @@ class ShowTime():
             if note.get("ts", 0):
                 # place it start_time + ts ms  directly there,
                 wait = (self.start_time + note["ts"])
-           
-            if note.get("note", None) != None:
-                pass_note = convert.handle_key_type(note.get("note"), note.get('half_steps', 0))%127
+            note_in = note.get("note", None)
+            
+            if note_in != None:
+               
+                if note_to_key:
+                    note_in = note_to_key.get(str(note_in),note_in)
+                    if(type(note_in) == type([])):
+                        note_in = note_in[self.i%len(note_in)]
+                self.handle_decimal(note, note_in, halfstep_offset)
+                pass_note = convert.handle_key_type(note_in, note.get('half_steps', 0))%127
+                #print(pass_note, 'pass_note, final note', note.get('half_steps', 0))
             else:
                 pass_note = note.get("midi_note", None)
             wait = (wait - self.get_cur_time())/1000  # amount to wait
             if wait < 0:
                 wait = 0
             #print(note["vol"], "volume")
-            msg = mido.Message('note_on', note=min(pass_note,127), channel=ch, velocity= int(note.get("vol", 64)))
+            msg = mido.Message('note_on', note=min(pass_note,127), channel=ch-1, velocity= int(note.get("vol", 64)))
             x = threading.Thread(target=self.thread_waiting, args=(msg, wait, port,))
-            msg_off = mido.Message('note_off', note=pass_note, channel=ch, velocity =int(note.get("vol", 64)) )
+            msg_off = mido.Message('note_off', note=pass_note, channel=ch-1, velocity =int(note.get("vol", 64)) )
             # wait this many before sending off note
-            wait_off = wait + note.get("dur", 0)/1000
+            wait_off = wait + note.get("dur", 0)/1000  -.0001 # this 10*1000 is bogus but makes it not cutoff
             sustain = note.get("sustain", None)
             if sustain: 
                 if sustain == 1: 
@@ -118,12 +143,19 @@ class ShowTime():
                 #print(wait, wait_off, 'wait,waitoff', "diff", wait_off-wait)
                 off = threading.Thread(target=self.thread_waiting,
                                  args=(msg_off, wait_off, port, False,))
-                off.start()
-            x.start()
+                self.start_buffer.append(off)
+            self.start_buffer.append(x)
         return True
+    def handle_decimal(self, note, note_in, halfstep_offset = 0):
+        print('handle-decimal', note_in, note)
+        remaining = note_in % 1
+        if remaining > 0:
+            tenths = math.floor(remaining * 10)
+            if tenths:
+                note['half_steps'] = tenths - halfstep_offset
 
     # csv commands
-    def convert_beat_to_dur_single(self, beat, bpm):
+    def convert_beat_to_dur_single(self, beat, bpm, stacatto=None):
         bps = bpm / 60.0
         spb = 1/ bps # seconds per beat
         mspb = 1000 * spb # ms per beat
@@ -132,10 +164,12 @@ class ShowTime():
         str_beat = str(beat).split(".")
         # assuming no non-decimal numbers
         # assuming last is not zero
+        #print(str_beat, 'beat')
         fraction = int(str_beat[0])/float(str_beat[1])
         if fraction < 0 : 
             # its a rest if its negative! 
             #print('added_midi_note -1 ')
+            #"dur": fraction * mspb *4*-1,
             return {"dur": fraction * mspb *4*-1, "midi_note": -1}
         else:
             return {"dur": fraction * mspb*4 }
