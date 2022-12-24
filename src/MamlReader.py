@@ -14,7 +14,7 @@ class MamlReader():
         self.songs = []
         
         self.show = ShowTime()
-        self.main()
+        #self.main()
 
     def load_maml(self, loaded_yaml):
         self.header = loaded_yaml['header']
@@ -23,20 +23,23 @@ class MamlReader():
             name = melody['name']
             sustain = melody.get('sustain', None)
             octave = int(melody.get("octave", None) or 0)
-            if melody.get('type') == "beat_and_string":
+            if melody.get('type') == "syscall":
+                melody_out = [{"command":"sys_call","dur": 0, "hold": 1, "value": melody['call']}]
+                self.melody_names[name]= melody_out
+            elif melody.get('type') == "beat_and_string":
                 notes = list(map(float,[*melody['notes']]))
                
                 melody_out = self.notes_beats_to_notes(notes, melody['beats'], self.header['tempo'],sustain, octave,  None)
                 
                 self.melody_names[name]= melody_out
-              
+                
             elif melody.get('type') == "beat_and_named":
-                #print('got here')
+               
                 melody_out = self.named_beats_to_notes(melody['named'], melody['beats'], self.header['tempo'],sustain,octave, None)
                 self.melody_names[name]= melody_out
             
             elif melody.get('type') == "beat_and_notes":
-                #print('got here')
+                
                 melody_out = self.notes_beats_to_notes(melody['notes'], melody['beats'], self.header['tempo'],sustain,octave, None)
                 self.melody_names[name]= melody_out
             else:
@@ -48,14 +51,14 @@ class MamlReader():
         song_out = []
         i = 0 
         for song in self.songs:
-            #print(type(song) , 'song', song)
+          
             song_data = {}
             song_data['header'] = self.header
             song_data['ch']= song.get('channel', 1)
             song_data['commands'] = []
             if song.get('type') == "split_string":
                 song['song'] = [*song['song']]
-                print(song['song'])
+               
             for key, val in song.items():
                 if key == 'song':
                     for melody in val:
@@ -63,9 +66,9 @@ class MamlReader():
                         if melody[0] == "_":
                             melody = melody[1:]
                             rest_all= True
-                            print('restalltrue!!', melody)
+                          
                         finder = self.melody_names.get(melody)
-                        print(self.melody_names.get(melody), 'melody!')
+                       
                         if finder:
                             found_copy = copy.deepcopy(finder)
                             for note in found_copy:
@@ -77,7 +80,7 @@ class MamlReader():
                                 song_data['commands'].append(note)
             song_out.append(copy.deepcopy(song_data))
             i+=1
-        print(json.dumps(song_out, indent=3), 'sout')
+      
         return song_out
 
     def main(self):
@@ -93,7 +96,7 @@ class MamlReader():
             if self.args.get('driver'):
                 name = self.args.get('driver')
             #output_port = mido.get_output_names
-            print('using', name)
+            print('using', name, note_datas, 'note datas')
             port = mido.open_output(name)
             for song in note_datas:
                 show = ShowTime()
@@ -110,7 +113,7 @@ class MamlReader():
             chord = [chord]
         #"chord": chord[i%len(chord)] 
         i = 0 
-        print(beats, "outer")
+    
         
         for note in named_notes:
             if octave: 
@@ -134,7 +137,7 @@ class MamlReader():
             }
             )
             i +=1 
-        #print(note_output, "output")
+       
         
         return note_output
 
@@ -162,10 +165,11 @@ class MamlReader():
                      **self.show.convert_beat_to_dur_single(beats[i%len(beats)], tempo)
                      })
                     j +=1
+                i +=1
                 continue
             if octave:
                 note += 7*octave
-            print(float(note), 'note')
+           
             if chord:
                   note_output.append({
             "note" : float(note),
@@ -182,7 +186,7 @@ class MamlReader():
             }
             )
             i +=1 
-        #print(note_output, "output")
+      
         
         return note_output
 

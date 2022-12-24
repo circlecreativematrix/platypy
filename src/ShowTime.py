@@ -3,6 +3,7 @@ import threading
 import yaml
 from datetime import datetime
 import mido
+import os
 import math
 rtmidi = mido.Backend('mido.backends.rtmidi')
 from time import sleep
@@ -22,7 +23,7 @@ note_data = {"header": {"tempo": 120, "signature": [4, 4],
              "commands": [
                  {"command": "change_start_key", "value": "c4"}, # todo 
                   {"command": "change_key_type", "value": "major"}, # todo
-                  {"commmand": "change_offset", "value": 50},
+                  {"commmand": "sys_call", "value": "say 'hi'", "beat": [1.16,1.8]},
                          {"ts": 0, "dur": 250, "beat": [1, 4],  
                         "midi_note":66, "note": [8, 1, 0], "ch": 0, "hold": 0, "vol": 44},
                           {"ts": 10000, "dur": 2000,
@@ -38,7 +39,7 @@ class ShowTime():
         self.convert = ConvertNote()
         self.channel_times = {1: 0, 2: 0, 3: 0, 4: 0}
         self.start_time = self.get_cur_time()
-        #print(start_time)
+        ##print(start_time)
         # 7:29 -7:34, took about a minute to startup, but that was probably going through all the
         # assuming only 5 channels
         for i in range(0, 7):
@@ -61,6 +62,16 @@ class ShowTime():
                 print(exc)
 
 
+    def thread_system_call(self,call, time, ignore_logging = False):
+
+        sleep(time)
+        #print('syscall thread ossystem')
+        os.system(call)
+        if not ignore_logging:
+            print('sys_call:',self.index, call)
+            self.index +=1
+        return
+
     def thread_waiting(self,msg, time, port, ignore_logging = False):
 
         sleep(time)
@@ -80,19 +91,22 @@ class ShowTime():
         key_type = header.get("key_type", None)
         note_to_key = header.get("note_to_key", None)
         halfstep_offset = header.get('halfstep_offset', None)
-        print("notekey", note_to_key)
+        #print("notekey", note_to_key)
         if start_key:
             convert.set_start_note(start_key)
         if key_type:
             convert.set_key_type(key_type)
-
+        i = 0
+     
         for note in note_data["commands"]:
-            
+
+            i+=1
             pass_note = None
             beat = note.get('beat', None)
             named = note.get('named', None)
             ch = note.get("ch", 0)
-            
+            command = note.get('command', None)
+            #print(note['command'], 'note_Data', note['value'],"value")
             wait = self.channel_times[ch%len(self.channel_times)]  # timestamp + this for start time
             current_hold = note.get("hold", 0)
             if named:
@@ -111,43 +125,55 @@ class ShowTime():
                 wait = (self.start_time + note["ts"])
             note_in = note.get("note", None)
             
+        
             if note_in != None:
-               
+            
                 if note_to_key:
                     note_in = note_to_key.get(str(note_in),note_in)
                     if(type(note_in) == type([])):
                         note_in = note_in[self.i%len(note_in)]
                 self.handle_decimal(note, note_in, halfstep_offset)
                 pass_note = convert.handle_key_type(note_in, note.get('half_steps', 0))%127
-                #print(pass_note, 'pass_note, final note', note.get('half_steps', 0))
+                ##print(pass_note, 'pass_note, final note', note.get('half_steps', 0))
             else:
                 pass_note = note.get("midi_note", None)
             wait = (wait - self.get_cur_time())/1000  # amount to wait
             if wait < 0:
                 wait = 0
-            #print(note["vol"], "volume")
-            msg = mido.Message('note_on', note=min(pass_note,127), channel=ch-1, velocity= int(note.get("vol", 64)))
-            x = threading.Thread(target=self.thread_waiting, args=(msg, wait, port,))
-            msg_off = mido.Message('note_off', note=pass_note, channel=ch-1, velocity =int(note.get("vol", 64)) )
-            # wait this many before sending off note
-            wait_off = wait + note.get("dur", 0)/1000  -.0001 # this 10*1000 is bogus but makes it not cutoff
-            sustain = note.get("sustain", None)
-            if sustain: 
-                if sustain == 1: 
-                    self.sustain_hold[pass_note] = msg_off
-                if sustain == 2: # clear sustained items 
-                    for k,v in self.sustain_hold.items():
-                        port.send(v)
-                    self.sustain_hold = {}
+            ##print(note["vol"], "volume")
+            
+          
+            if command and command == "sys_call":
+                #print('called', command)
+                call = note.get('value', None)
+                print(wait, 'wait is that')
+                syscall = threading.Thread(target=self.thread_system_call, args=(call, wait,))
+                syscall.start()
+                continue
             else:
-                #print(wait, wait_off, 'wait,waitoff', "diff", wait_off-wait)
-                off = threading.Thread(target=self.thread_waiting,
-                                 args=(msg_off, wait_off, port, False,))
-                self.start_buffer.append(off)
+                msg = mido.Message('note_on', note=min(pass_note,127), channel=ch-1, velocity= int(note.get("vol", 64)))
+                x = threading.Thread(target=self.thread_waiting, args=(msg, wait, port,))
+                msg_off = mido.Message('note_off', note=pass_note, channel=ch-1, velocity =int(note.get("vol", 64)) )
+                # wait this many before sending off note
+                wait_off = wait + note.get("dur", 0)/1000  -.0001 # this 10*1000 is bogus but makes it not cutoff
+                sustain = note.get("sustain", None)
+                if sustain: 
+                    if sustain == 1: 
+                        self.sustain_hold[pass_note] = msg_off
+                    if sustain == 2: # clear sustained items 
+                        for k,v in self.sustain_hold.items():
+                            port.send(v)
+                        self.sustain_hold = {}
+                else:
+                    ##print(wait, wait_off, 'wait,waitoff', "diff", wait_off-wait)
+                    off = threading.Thread(target=self.thread_waiting,
+                                    args=(msg_off, wait_off, port, False,))
+                    self.start_buffer.append(off)
             self.start_buffer.append(x)
         return True
+
     def handle_decimal(self, note, note_in, halfstep_offset = 0):
-        print('handle-decimal', note_in, note)
+        #print('handle-decimal', note_in, note)
         remaining = note_in % 1
         if remaining > 0:
             tenths = math.floor(remaining * 10)
@@ -164,11 +190,11 @@ class ShowTime():
         str_beat = str(beat).split(".")
         # assuming no non-decimal numbers
         # assuming last is not zero
-        #print(str_beat, 'beat')
+        ##print(str_beat, 'beat')
         fraction = int(str_beat[0])/float(str_beat[1])
         if fraction < 0 : 
             # its a rest if its negative! 
-            #print('added_midi_note -1 ')
+            ##print('added_midi_note -1 ')
             #"dur": fraction * mspb *4*-1,
             return {"dur": fraction * mspb *4*-1, "midi_note": -1}
         else:
@@ -190,7 +216,7 @@ class ShowTime():
         if fraction < 0 : 
             # its a rest if its negative! 
             obj["midi_note"] = -1
-            #print('added_midi_note -1 ')
+            ##print('added_midi_note -1 ')
             del obj['note']
             obj['dur'] =  fraction * mspb *-1
         else:
@@ -240,7 +266,6 @@ class ShowTime():
         return results
 
 
-
 if __name__ == "__main__":
     show = ShowTime()
     note_data = {"header": {"tempo": 120, "signature": [4, 4],
@@ -278,9 +303,9 @@ if __name__ == "__main__":
   
     logging.info("Main    : before creating thread")
     output_port = mido.get_output_names()[0]
-    print(mido.get_output_names(), 'output port')
+    #print(mido.get_output_names(), 'output port')
     port = mido.open_output(output_port)
-    print(output_port)
+    #print(output_port)
     x = threading.Thread(target=show.thread_on, args=(port, note_data,))
 
     logging.info("Main    : before running thread")
@@ -289,5 +314,5 @@ if __name__ == "__main__":
     logging.info("Main    : wait for the thread to finish")
     # x.join()
     logging.info("Main    : all done")
-    print("length",len(note_data["commands"]))
+    #print("length",len(note_data["commands"]))
     sleep(10)
