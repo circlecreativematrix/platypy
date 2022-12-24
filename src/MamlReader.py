@@ -24,7 +24,7 @@ class MamlReader():
             sustain = melody.get('sustain', None)
             octave = int(melody.get("octave", None) or 0)
             if melody.get('type') == "syscall":
-                melody_out = [{"command":"sys_call","dur": 0, "hold": 1, "value": melody['call']}]
+                melody_out = [{"command":"sys_call", "value": melody['call']}]
                 self.melody_names[name]= melody_out
             elif melody.get('type') == "beat_and_string":
                 notes = list(map(float,[*melody['notes']]))
