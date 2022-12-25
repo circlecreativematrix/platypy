@@ -5,6 +5,7 @@ import mido
 import json
 from ConvertNote import ConvertNote
 import copy
+import re
 class MamlReader():
     def __init__(self):
         self.args = self.argsToDict()
@@ -12,7 +13,7 @@ class MamlReader():
         self.melodies = []
         self.melody_names = {}
         self.songs = []
-        
+        self.prev_beat = 1.4
         self.show = ShowTime()
         #self.main()
 
@@ -41,6 +42,11 @@ class MamlReader():
             elif melody.get('type') == "beat_and_notes":
                 
                 melody_out = self.notes_beats_to_notes(melody['notes'], melody['beats'], self.header['tempo'],sustain,octave, None)
+                self.melody_names[name]= melody_out
+        
+            elif melody.get('type') == "note_beats":
+                
+                melody_out = self.notes_to_notes(melody['notes'], self.header['tempo'],sustain,octave, None)
                 self.melody_names[name]= melody_out
             else:
                 self.melody_names[name]= melody['notes']
@@ -102,6 +108,56 @@ class MamlReader():
                 show = ShowTime()
                 results.append(show.thread_on(port, song))
                 show.start()
+
+    def notes_to_notes(self, notes, tempo, sustain = 0 , octave = None, chord = None):
+        note_output = []
+        convert = ConvertNote()
+        if not tempo: 
+            tempo = self.header.tempo
+        if chord and type(chord) == type(4):
+            chord = [chord]
+        #"chord": chord[i%len(chord)] 
+        i = 0 
+        note_beats = re.split('\s+', notes)
+        print(note_beats, 'notebaeat')
+        for note_beat in note_beats:
+           
+            print(type(note_beat), note_beat)
+            note = None
+            beat = None
+            try:
+                noter  = note_beat.split(":")
+                print('notebeat', noter)
+                note = float(noter[0])
+                beat = float(noter[1]) 
+                self.prev_beat = beat
+            except Exception as e : 
+                print('errorrrr',e)
+                if not note:
+                    continue
+                note = float(note)
+                beat = self.prev_beat
+            
+       
+            if chord:
+                  note_output.append({
+             "note": note,
+            **self.show.convert_beat_to_dur_single(beat, tempo),
+            "chord": chord[i%len(chord)] ,
+            "sustain": sustain }
+            )
+            else:
+                note_output.append( {
+            'note': note,
+            "sustain": sustain,
+            **self.show.convert_beat_to_dur_single(beat, tempo),
+            
+            }
+            )
+            i +=1 
+       
+        
+        return note_output
 
 
     def named_beats_to_notes(self, named_notes, beats, tempo, sustain = 0 , octave = None, chord = None):
@@ -213,7 +269,7 @@ class MamlReader():
             if arg =='--list-drivers' or arg == '-l':
                 print( mido.get_output_names())
                 exit()
-        print(results)
+        #print(results)
         return results
 
 
