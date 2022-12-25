@@ -82,6 +82,7 @@ class MamlReader():
                                   
                                     note['midi_note'] = -1
                                     #note['dur'] = note.get('dur') * -1
+                                note['name'] = melody
                                 note['ch'] = song.get('channel', note.get('ch', 1))
                                 song_data['commands'].append(note)
             song_out.append(copy.deepcopy(song_data))
@@ -104,10 +105,10 @@ class MamlReader():
             #output_port = mido.get_output_names
             print('using', name, note_datas, 'note datas')
             port = mido.open_output(name)
+
             for song in note_datas:
-                show = ShowTime()
-                results.append(show.thread_on(port, song))
-                show.start()
+                results.append(self.show.thread_on(port, song))
+                self.show.start()
 
     def handle_chord(self,note_beat, tempo= None):
         if not tempo : 

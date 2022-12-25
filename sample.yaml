@@ -68,5 +68,5 @@ melody:
     notes: [["8","10","12"],"1:1.8 
            2 3 4 5 6 7" ]
 songs: 
-  - song: [ex1-num-chords] #[ foo1, foo2,foo3, foo1, foo2, foo4]
+  - song: [ex1-num-chords, ex2-string-chords] #[ foo1, foo2,foo3, foo1, foo2, foo4]
     channel: 1
