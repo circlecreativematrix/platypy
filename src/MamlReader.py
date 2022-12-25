@@ -109,51 +109,119 @@ class MamlReader():
                 results.append(show.thread_on(port, song))
                 show.start()
 
-    def notes_to_notes(self, notes, tempo, sustain = 0 , octave = None, chord = None):
+    def handle_chord(self,note_beat, tempo= None):
+        if not tempo : 
+           tempo =  self.header['tempo']
+        # take array [1,"3","2:44", ]
+        note_output =[]
+        if type(note_beat) != type([]):
+            raise Exception("chord is not in an list")
+        for note in note_beat:
+            noter = {}
+            print(type(note), "typer should be string or num" )
+            if type(note) == type("string"):
+               noter = self.note_beat_split(note)
+
+            # if number :
+            elif type(note) == type(999):
+                noter = self.note_beat_split(str(note))
+            else:
+                raise Exception("Could not find notebeat:"+ note + ":" + str(type(note)))
+            print('noter', noter)
+            note_output.append({
+                "note": noter['note'],
+                **self.show.convert_beat_to_dur_single(noter['beat'], tempo),
+                "hold": 1
+                }
+                )
+        return note_output
+        # if string: 
+            # "2", or "1:1.4" or 1:1.4:_ (previous flags)
+    def note_beat_split(self, note_beat):
+
+        noter = note_beat.split(":")
+       
+        length = len(noter)
+        note = None
+        beat = None
+        flags = None
+        if length == 1:
+            print(type(noter),noter[0], 'juu')
+            note = float(noter[0])
+            beat = self.prev_beat
+
+        elif length == 2: 
+            note = float(noter[0])
+            beat = float(noter[1])
+            self.prev_beat = beat
+        elif length == 3: 
+            note = float(noter[0])
+            beat = float(noter[1])
+            flags= str(noter[2])
+        else: 
+            pass
+        return {'note': note, 'beat': beat, 'flags': flags} 
+
+    def handle_note_string(self,notes, tempo = None):
+        if not tempo : 
+           tempo =  self.header['tempo']
+        # take string "1:1.4:flags=pizzacato" or "1" or "1:1.4" or 1:1.4:_
+        note_output = []
+        if type(notes) == type(999):
+            noter = self.note_beat_split(str(note_beat))
+            note_output.append({
+                "note": noter['note'],
+                **self.show.convert_beat_to_dur_single(noter['beat'], tempo)
+                }
+                )
+            return note_output
+
+        note_beats = re.split('\s+', notes)
+        for note_beat in note_beats:
+            noter  = self.note_beat_split(note_beat)    
+            note_output.append({
+                "note": noter['note'],
+                **self.show.convert_beat_to_dur_single(noter['beat'], tempo)
+                }
+                )
+        return note_output
+
+    def handle_number(self,note_beat):
+         return self.hanle_note_string(str(note_beat))
+
+
+    def notes_to_notes(self, note_beats, tempo, sustain = 0 , octave = None, chord = None):
         note_output = []
         convert = ConvertNote()
         if not tempo: 
-            tempo = self.header.tempo
+            tempo = self.header['tempo']
         if chord and type(chord) == type(4):
-            chord = [chord]
-        #"chord": chord[i%len(chord)] 
+            chord = [chord] # if number, make array with that number
         i = 0 
-        note_beats = re.split('\s+', notes)
-        print(note_beats, 'notebaeat')
         for note_beat in note_beats:
-           
-            print(type(note_beat), note_beat)
-            note = None
-            beat = None
-            try:
-                noter  = note_beat.split(":")
-                print('notebeat', noter)
-                note = float(noter[0])
-                beat = float(noter[1]) 
-                self.prev_beat = beat
-            except Exception as e : 
-                print('errorrrr',e)
-                if not note:
-                    continue
-                note = float(note)
-                beat = self.prev_beat
+            if type(note_beat) == type([]):
+                note_output += self.handle_chord(note_beat)
+                
+            elif type(note_beat) == type("string"):
+                note_output += self.handle_note_string(note_beat)
+            elif type(note_beat) == type(0):
+                note_output += self.handle_number(note_beat)
+
+            # if chord:
+            #       note_output.append({
+            #  "note": note,
+            # **self.show.convert_beat_to_dur_single(beat, tempo),
+            # "chord": chord[i%len(chord)] ,
+            # "sustain": sustain }
+            # )
+            # else:
+            #     note_output.append( {
+            # 'note': note,
+            # "sustain": sustain,
+            # **self.show.convert_beat_to_dur_single(beat, tempo),
             
-       
-            if chord:
-                  note_output.append({
-             "note": note,
-            **self.show.convert_beat_to_dur_single(beat, tempo),
-            "chord": chord[i%len(chord)] ,
-            "sustain": sustain }
-            )
-            else:
-                note_output.append( {
-            'note': note,
-            "sustain": sustain,
-            **self.show.convert_beat_to_dur_single(beat, tempo),
-            
-            }
-            )
+            # }
+            # )
             i +=1 
        
         
@@ -164,7 +232,7 @@ class MamlReader():
         note_output = []
         convert = ConvertNote()
         if not tempo: 
-            tempo = self.header.tempo
+            tempo = self.header['tempo']
         if chord and type(chord) == type(4):
             chord = [chord]
         #"chord": chord[i%len(chord)] 
@@ -200,7 +268,7 @@ class MamlReader():
     def notes_beats_to_notes(self, notes, beats, tempo, sustain = 0 , octave = None, chord = None):
         note_output = []
         if not tempo: 
-            tempo = self.header.tempo
+            tempo = self.header['tempo']
         if chord and type(chord) == type(4):
             chord = [chord]
         #"chord": chord[i%len(chord)] 
