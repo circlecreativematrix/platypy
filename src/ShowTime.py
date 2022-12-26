@@ -68,18 +68,18 @@ class ShowTime():
         #print('syscall thread ossystem')
         os.system(call)
         if not ignore_logging:
-            print('sys_call:',self.index, call)
+            print( 'sys_call:',self.index, call)
             self.index +=1
         return
 
-    def thread_waiting(self,msg, time, port, ignore_logging = False):
+    def thread_waiting(self,msg, time, port, ignore_logging = False, name="_"):
 
         sleep(time)
         port.send(msg)
         if(msg.type == "note_on"):
             self.index +=1 
-        if not ignore_logging and msg.type != "note_off":
-            print('note:',self.index, self.convert.midi_to_letter[msg.note], msg)
+        if not ignore_logging:
+            print(name, 'note:',self.index, self.convert.midi_to_letter[msg.note], msg)
 
         return
 
@@ -102,8 +102,11 @@ class ShowTime():
 
             i+=1
             pass_note = None
+            name = note.get('name', None)
             beat = note.get('beat', None)
             named = note.get('named', None)
+            #flags = note.get('fl', None)
+        
             ch = note.get("ch", 0)
             command = note.get('command', None)
             #print(note['command'], 'note_Data', note['value'],"value")
@@ -152,10 +155,10 @@ class ShowTime():
                 continue
             else:
                 msg = mido.Message('note_on', note=min(pass_note,127), channel=ch-1, velocity= int(note.get("vol", 64)))
-                x = threading.Thread(target=self.thread_waiting, args=(msg, wait, port,))
+                x = threading.Thread(target=self.thread_waiting, args=(msg, wait, port,False,name,))
                 msg_off = mido.Message('note_off', note=pass_note, channel=ch-1, velocity =int(note.get("vol", 64)) )
                 # wait this many before sending off note
-                wait_off = wait + note.get("dur", 0)/1000  -.001 # this 10*1000 is bogus but makes it not cutoff
+                wait_off = wait + note.get("dur", 0)/1000 -10/1000  # this 10*1000 is bogus but makes it not cutoff
                 sustain = note.get("sustain", None)
                 if sustain: 
                     if sustain == 1: 
@@ -167,7 +170,7 @@ class ShowTime():
                 else:
                     ##print(wait, wait_off, 'wait,waitoff', "diff", wait_off-wait)
                     off = threading.Thread(target=self.thread_waiting,
-                                    args=(msg_off, wait_off, port, False,))
+                                    args=(msg_off, wait_off, port, False,name,))
                     self.start_buffer.append(off)
             self.start_buffer.append(x)
         return True
@@ -181,7 +184,7 @@ class ShowTime():
                 note['half_steps'] = tenths - halfstep_offset
 
     # csv commands
-    def convert_beat_to_dur_single(self, beat, bpm, stacatto=None):
+    def convert_beat_to_dur_single(self, beat, bpm):
         bps = bpm / 60.0
         spb = 1/ bps # seconds per beat
         mspb = 1000 * spb # ms per beat
@@ -191,7 +194,7 @@ class ShowTime():
         # assuming no non-decimal numbers
         # assuming last is not zero
         ##print(str_beat, 'beat')
-        fraction = int(str_beat[0])/float(str_beat[1])
+        fraction = int(str_beat[0])/float(str_beat[1]) 
         if fraction < 0 : 
             # its a rest if its negative! 
             ##print('added_midi_note -1 ')
@@ -213,6 +216,7 @@ class ShowTime():
         # assuming no non-decimal numbers
         # assuming last is not zero
         fraction = int(str_beat[0])/float(str_beat[1])
+       
         if fraction < 0 : 
             # its a rest if its negative! 
             obj["midi_note"] = -1
