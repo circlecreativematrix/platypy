@@ -17,11 +17,15 @@ class MamlReader():
         self.songs = []
         self.prev_beat = 1.4
         self.show = ShowTime()
-        self.flags = {'staccatto': 'stac' , 'flags': 'fl'}
+        self.flags = {'staccatto': 'stac' , 'flags': 'fl', 'offset': 'of'}
         #self.main()
 
     def load_maml(self, loaded_yaml):
-        self.header = loaded_yaml['header']
+        print(loaded_yaml)
+        try:
+            self.header = loaded_yaml['header']
+        except: 
+            raise Error("Check a validator to make sure your yaml is valid and has header, melody, songs")
         self.melodies = loaded_yaml['melody']
         for melody in self.melodies:
             name = melody['name']
@@ -153,6 +157,9 @@ class MamlReader():
             for flag in flags.get(key):
                 if flag == 'st' or flag == 'staccatto':
                      result[self.flags['staccatto']] = 1
+        if flags.get(self.flags['offset'], None) or flags.get("offset",None) :
+            result[self.flags['offset']] = int(flags[self.flags['offset']][0])
+                   
         return result
 
     def note_beat_split(self, note_beat):
@@ -171,7 +178,10 @@ class MamlReader():
             self.prev_beat = beat
         elif length == 3: 
             note = float(noter[0])
-            beat = float(noter[1])
+            if noter[1] == '':
+                 beat = self.prev_beat
+            else:
+                beat = float(noter[1])
             flags= self.handle_flags(str(noter[2]))
         else: 
             pass
@@ -218,7 +228,9 @@ class MamlReader():
             flags = noter.get('flags', None) 
             if flags and flags.get(self.flags['staccatto'],None): 
                 note_output += self.handle_staccatto(noter,None, octave, offset)
-            
+            if flags and flags.get(self.flags['offset'],None): 
+                flag_offset = flags.get(self.flags['offset'],0)
+                note_output += self.add_note(noter,None, octave,offset+flag_offset)
             else: 
                 note_output += self.add_note(noter,None, octave,offset)
         return note_output
