@@ -74,7 +74,18 @@ melody:
       1::of=10 
       1::of=8"]
 
+  - name: ex8-scale-with-negative-notes-and_flats-works
+    type: note_beats
+    notes: [ "0:1.4 -1.4:1.4 -2.4 -3.4 -4.4 -5.4 -6.4 -7.4"]
+      
+ 
+
 songs: 
   - comment: this tests ext1 - ex10
-    song: [ex7-offset-with-summary-entries] #[ foo1, foo2,foo3, foo1, foo2, foo4]
+    song: [ex8-scale-with-negative-notes-works] #[ foo1, foo2,foo3, foo1, foo2, foo4]
     channel: 1
+
+  # - comment: this is showing flags for songs, first multiply. flags come first in array
+  #   song: [[{mu: 2}, "ex8-mult-ex1"], [{mu: 4},"ex8-mult-ex1", "ex8-mult-ex2"]] #[ foo1, foo2,foo3, foo1, foo2, foo4]
+  #   channel: 1
+ # todo rest, 

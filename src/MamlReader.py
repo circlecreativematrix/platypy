@@ -17,7 +17,7 @@ class MamlReader():
         self.songs = []
         self.prev_beat = 1.4
         self.show = ShowTime()
-        self.flags = {'staccatto': 'stac' , 'flags': 'fl', 'offset': 'of'}
+        self.flags = {'staccatto': 'stac' , 'flags': 'fl', 'offset': 'of', 'multiply': 'mu', 'rest': 're'}
         #self.main()
 
     def load_maml(self, loaded_yaml):
@@ -25,7 +25,7 @@ class MamlReader():
         try:
             self.header = loaded_yaml['header']
         except: 
-            raise Error("Check a validator to make sure your yaml is valid and has header, melody, songs")
+            raise Exception("Check a validator to make sure your yaml is valid and has header, melody, songs")
         self.melodies = loaded_yaml['melody']
         for melody in self.melodies:
             name = melody['name']
@@ -59,24 +59,69 @@ class MamlReader():
             else:
                 self.melody_names[name]= melody['notes']
         self.songs = loaded_yaml['songs']
-      
 
+    def handle_multiply(self, string_melodies , multiply= 1):
+        result_output = []
+        note_output = []
+        for i in range(0, multiply):
+            result_output += string_melodies
+        # put notes in 
+        for melody in result_output:
+            finder = self.melody_names.get(melody)
+            if finder:
+                found_copy = copy.deepcopy(finder)
+               
+                note_output += found_copy
+        return note_output
+
+    def handle_melody_flags(self, melody):
+        # find object with flags in it 
+        multiply = 1
+        rest = False
+        strings = []
+        note_output = []
+        for item in melody:
+            if type(item) == type({}):
+                if item.get(self.flags.get('multiply')):
+                    multiply = item.get(self.flags.get('multiply'))
+                elif item.get('multiply'):
+                    multiply = item.get(self.flags.get('multiply'))
+                if item.get(self.flags.get('rest')):
+                    rest = item.get(self.flags.get('rest'))
+                elif item.get('_') or item.get('rest'):
+                    rest = item.get(self.flags.get('multiply'))
+            if type(item) == type("string"):
+                strings.append(item)
+        
+        if multiply: 
+            note_output += self.handle_multiply( strings, multiply )
+
+
+        return note_output
+        # append out strings
     def handle_songs(self):
         song_out = []
         i = 0 
         for song in self.songs:
-          
+           
             song_data = {}
             song_data['header'] = self.header
             song_data['ch']= song.get('channel', 1)
             song_data['commands'] = []
             if song.get('type') == "split_string":
                 song['song'] = [*song['song']]
-               
+            note_output = []
             for key, val in song.items():
                 if key == 'song':
                     for melody in val:
                         rest_all = False
+                        if type(melody) == type([]):
+                            note_output = self.handle_melody_flags(melody)
+                            for note in note_output:
+                                note['name'] = melody
+                                note['ch'] = song.get('channel', note.get('ch', 1))
+                                song_data['commands'].append(note)
+                            continue
                         if melody[0] == "_":
                             melody = melody[1:]
                             rest_all= True
@@ -208,7 +253,6 @@ class MamlReader():
         if not tempo : 
            tempo =  self.header['tempo']
         note_output = []
-        
         note_output.append({
             "note": noter['note']+octave*7+offset,
             **self.show.convert_beat_to_dur_single(noter['beat'], tempo),

@@ -136,7 +136,7 @@ class ShowTime():
                     if(type(note_in) == type([])):
                         note_in = note_in[self.i%len(note_in)]
                 self.handle_decimal(note, note_in, halfstep_offset)
-                pass_note = convert.handle_key_type(note_in, note.get('half_steps', 0))%127
+                pass_note = convert.handle_key_type(note_in, note.get('half_steps', 0),header.get('halfstep_offset', None))%127
                 ##print(pass_note, 'pass_note, final note', note.get('half_steps', 0))
             else:
                 pass_note = note.get("midi_note", None)
@@ -149,16 +149,15 @@ class ShowTime():
             if command and command == "sys_call":
                 #print('called', command)
                 call = note.get('value', None)
-                print(wait, 'wait is that')
                 syscall = threading.Thread(target=self.thread_system_call, args=(call, wait-700/1000,))
                 syscall.start()
                 continue
             else:
                 msg = mido.Message('note_on', note=min(pass_note,127), channel=ch-1, velocity= int(note.get("vol", 64)))
                 x = threading.Thread(target=self.thread_waiting, args=(msg, wait, port,False,name,))
-                msg_off = mido.Message('note_off', note=pass_note, channel=ch-1, velocity =int(note.get("vol", 64)) )
+                msg_off = mido.Message('note_on', note=pass_note, channel=ch-1, velocity = 0 ) 
                 # wait this many before sending off note
-                wait_off = wait + note.get("dur", 0)/1000 -10/1000  # this 10*1000 is bogus but makes it not cutoff
+                wait_off = wait + note.get("dur", 0)/1000 #-100/1000  # this 10*1000 is bogus but makes it not cutoff
                 sustain = note.get("sustain", None)
                 if sustain: 
                     if sustain == 1: 

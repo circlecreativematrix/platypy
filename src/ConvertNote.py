@@ -470,34 +470,36 @@ class ConvertNote():
         self.key_type = self.types["natural_minor"]
     def set_start_note(self, note):
         self.start_note = self.midi_note[note]
-    def set_key_type (self, type):
+    def set_key_type (self, type_in):
         # TODO: come up with things here
-        self.key_type = self.types[type]    
+        self.key_type = self.types[type_in]  
+
     def calculateOffset(self, my_note):
         minus = 1
         if(my_note == ''):
             return [0, 0, 0]
         if(int(my_note) < 0):
             minus = -1
-
+           
         note = math.floor(my_note) % 7
 
         offset = 0
+        # offset = math.floor((my_note - note) / 7) * 12
 
         if minus == 1:
             offset = math.floor((my_note - note) / 7) * 12
         else:
-            offset = math.floor((abs(my_note - note) / 7)) * 12
-
-        print([offset, note, minus])
+            offset = math.floor((abs( note- my_note)) / 7) * 12
+          
+        
         return [offset, note, minus]
 
-    def handle_key_type(self, note=None, sharpflat=0):
+    def handle_key_type(self, note=None, sharpflat = 0, halfstep_offset = 5):
         [offset, note, minus] = self.calculateOffset(note)
-
-        added_offsets = self.start_note + sharpflat + offset*minus
+        print(offset,note,minus, 'stuff')
+        added_offsets = self.start_note + (halfstep_offset + sharpflat) + offset*minus
         note_shift = self.key_type.get(note, None)
-        print(added_offsets, note_shift, note)
+        
         if(note_shift is None):
             return None
         return note_shift + added_offsets
