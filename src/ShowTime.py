@@ -18,8 +18,9 @@ from ConvertNote import ConvertNote
 # note or midi_note, or  direct_note , note overrides midi_note, direct_note overrides all. 
 # note, sharp or flat depending on negative or positive, offset + /- the current
 # vol : 0-100
-note_data = {"header": {"tempo": 120, "signature": [4, 4],
-                                "name": "test_obviously", "key": ["c4$", "major"]},
+note_data = {"header": {"tempo": 120,  "halfstep_offset": 5,
+                                "name": "test_obviously", "start_key": "c4#", "key_type": "major"},
+
              "commands": [
                  {"command": "change_start_key", "value": "c4"}, # todo 
                   {"command": "change_key_type", "value": "major"}, # todo
@@ -84,8 +85,9 @@ class ShowTime():
         return
 
 
-    def thread_on(self, port, note_data):
+    def thread_on(self, port, note_data, is_broadcast=False):
         convert = ConvertNote()
+        result = []
         header = note_data.get('header', {})
         start_key = header.get("start_key", None)
         key_type = header.get("key_type", None)
@@ -99,7 +101,6 @@ class ShowTime():
         i = 0
      
         for note in note_data["commands"]:
-
             i+=1
             pass_note = None
             name = note.get('name', None)
@@ -107,7 +108,7 @@ class ShowTime():
             named = note.get('named', None)
             #flags = note.get('fl', None)
         
-            ch = note.get("ch", 0)
+            ch = note.get("ch", 1)
             command = note.get('command', None)
             #print(note['command'], 'note_Data', note['value'],"value")
             wait = self.channel_times[ch%len(self.channel_times)]  # timestamp + this for start time
@@ -130,13 +131,14 @@ class ShowTime():
             
         
             if note_in != None:
-            
                 if note_to_key:
                     note_in = note_to_key.get(str(note_in),note_in)
                     if(type(note_in) == type([])):
                         note_in = note_in[self.i%len(note_in)]
-                self.handle_decimal(note, note_in, halfstep_offset)
-                pass_note = convert.handle_key_type(note_in, note.get('half_steps', 0),header.get('halfstep_offset', None))%127
+                if note_in % 1 :
+                    note['half_steps'] = self.handle_decimal(note_in, halfstep_offset)
+                    #print(note['half_steps'], 'halfsteps')
+                pass_note = convert.handle_key_type(note_in, note.get('half_steps', 0))%127
                 ##print(pass_note, 'pass_note, final note', note.get('half_steps', 0))
             else:
                 pass_note = note.get("midi_note", None)
@@ -149,13 +151,17 @@ class ShowTime():
             if command and command == "sys_call":
                 #print('called', command)
                 call = note.get('value', None)
-                syscall = threading.Thread(target=self.thread_system_call, args=(call, wait-700/1000,))
-                syscall.start()
+                if is_broadcast:
+                    syscall = threading.Thread(target=self.thread_system_call, args=(call, wait-700/1000,))
+                    syscall.start()
                 continue
             else:
                 msg = mido.Message('note_on', note=min(pass_note,127), channel=ch-1, velocity= int(note.get("vol", 64)))
+                
+                result.append(msg)
                 x = threading.Thread(target=self.thread_waiting, args=(msg, wait, port,False,name,))
                 msg_off = mido.Message('note_on', note=pass_note, channel=ch-1, velocity = 0 ) 
+                result.append(msg_off)
                 # wait this many before sending off note
                 wait_off = wait + note.get("dur", 0)/1000 #-100/1000  # this 10*1000 is bogus but makes it not cutoff
                 sustain = note.get("sustain", None)
@@ -170,17 +176,28 @@ class ShowTime():
                     ##print(wait, wait_off, 'wait,waitoff', "diff", wait_off-wait)
                     off = threading.Thread(target=self.thread_waiting,
                                     args=(msg_off, wait_off, port, False,name,))
-                    self.start_buffer.append(off)
-            self.start_buffer.append(x)
-        return True
+                    if is_broadcast:
+                        self.start_buffer.append(off)
+            if is_broadcast:
+                self.start_buffer.append(x)
+        return result
 
-    def handle_decimal(self, note, note_in, halfstep_offset = 0):
-        #print('handle-decimal', note_in, note)
+    def handle_decimal(self, note_in, halfstep_offset = 0):
+        minus = 1
+        if note_in < 0: 
+            minus = -1
         remaining = note_in % 1
+
         if remaining > 0:
-            tenths = math.floor(remaining * 10)
+            tenths = math.floor(round(remaining, 2) * 10)
+            if tenths and halfstep_offset: 
+                #print('halfsies', tenths, (tenths- halfstep_offset)*minus )
+                return (tenths- halfstep_offset)*minus
             if tenths:
-                note['half_steps'] = tenths - halfstep_offset
+                return tenths*minus
+                
+            
+        return 0
 
     # csv commands
     def convert_beat_to_dur_single(self, beat, bpm):
