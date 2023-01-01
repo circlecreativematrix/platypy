@@ -112,6 +112,8 @@ class TestMechanics(unittest.TestCase):
                 self.assertEqual(self.convert.midi_to_letter[result[i].note], answers[j])
                 j +=1
         print(res)
+
+
     def test_positive_sharp_scale(self): # not working
         notes =  ["1.5    1.6    1.4"]#[ "0.6:1.4   1   1.6   2.6   3.6    4.6    5.6    6.6   7.6"]
         answers = ["d4", "e4@", "d4@"]#[  'c4',  'd4', 'e4@', 'f4', 'g4@', 'a4@', 'b4@', 'c5', 'd5@']
@@ -128,17 +130,21 @@ class TestMechanics(unittest.TestCase):
                 self.assertEqual(self.convert.midi_to_letter[result[i].note], answers[j])
                 j +=1
         print(results)
+
+
     def test_handle_decimal_sharp(self):
         show = ShowTime()
         note_in = 1.6
         halfsteps = show.handle_decimal(note_in, halfstep_offset = 5)
         self.assertEqual(halfsteps, 1)
     
+
     def test_handle_decimal_flat(self):
         show = ShowTime()
         note_in = 1.4
         halfsteps = show.handle_decimal(note_in, halfstep_offset = 5)
         self.assertEqual(halfsteps, -1)
+
 
     def test_handle_decimal_sharp_negative(self):
         show = ShowTime()
@@ -146,6 +152,7 @@ class TestMechanics(unittest.TestCase):
         halfsteps = show.handle_decimal(note_in, halfstep_offset = 5)
         self.assertEqual(halfsteps, 1)
     
+
     def test_handle_decimal_flat_negative(self):
         show = ShowTime()
         note_in = -1.4
@@ -169,6 +176,50 @@ class TestMechanics(unittest.TestCase):
                 j +=1
         print(results)
 
+
+class TestUnits(unittest.TestCase):
+    def setUp(self):
+            self.port = port
+            self.maml = MamlReader()
+            self.convert = ConvertNote()
+            self.maml.header =  {"tempo": 120,  "halfstep_offset": 5,
+                                "name": "test_obviously", "start_key": "c4", "key_type": "major"}
+    
+    # def test_handle_songs(self): # not working
+    #     maml = MamlReader()
+    #     notes =   [ "0:1.4 1 2 3 4 5 6 7 8 9 10"]
+    #     melody_out = maml.notes_to_notes(notes, 120,0,0, None, [0])
+        
+    #     melody_out = self.maml.notes_to_notes(["0:1.16 1 2 3 4 5 6 7"], 120 ,0,0, [0], None, False)
+    #     self.maml.melody_names['replace_in']= melody_out
+    #     self.maml.melody_original['replace_in'] = {'notes': ["0:1.16 1:1.15 2:1.14 3:1.13 4:1.12 5:1.11 6:1.10 7:1.9"],'type':'note_beats', 'name': 'replace_in'}
+        
+    #     melody_out = self.maml.notes_to_notes(["0:1.2 0 0 0 0 0 0 0 0"], 120 ,0,0, [0], None, False)
+    #     self.maml.melody_names['base']= melody_out
+    #     self.maml.melody_original['base'] = {'notes': ["0:1.2 0 0 0 0 0 0 0 0"],'type':'note_beats', 'name': 'base'}
+    #     #note_beats, tempo, sustain = 0 , octave = 0, chord = None, offset=[],is_output_note_beat_obj = False
+    #     melody_out = self.maml.notes_to_notes(["2:1.2 2 2 2 2 2 2 2 2"], 120 ,0,0, [0], None, False)
+    #     self.maml.melody_names['base2']= melody_out
+    #     self.maml.melody_original['base2'] = {'notes': ["2:1.2 2 2 2 2 2 2 2 2"],'type':'note_beats', 'name': 'base2'}
+    #     self.maml.songs = [{'song': []}] 
+
+    def test_replace_notes(self):
+        offset = []
+        melody_out = self.maml.notes_to_notes(["0:1.16 1 2 3 4 5 6 7"], 120 ,0,0, [0], None, False)
+        self.maml.melody_names['replace_in']= melody_out
+        self.maml.melody_original['replace_in'] = {'notes': ["0:1.16 1:1.15 2:1.14 3:1.13 4:1.12 5:1.11 6:1.10 7:1.9"],'type':'note_beats', 'name': 'replace_in'}
+        
+        melody_out = self.maml.notes_to_notes(["0:1.2 0 0 0 0 0 0 0 0"], 120 ,0,0, [0], None, False)
+        self.maml.melody_names['base']= melody_out
+        self.maml.melody_original['base'] = {'notes': ["0:1.2 0 0 0 0 0 0 0 0"],'type':'note_beats', 'name': 'base'}
+        #note_beats, tempo, sustain = 0 , octave = 0, chord = None, offset=[],is_output_note_beat_obj = False
+        melody_out = self.maml.notes_to_notes(["2:1.2 2 2 2 2 2 2 2 2"], 120 ,0,0, [0], None, False)
+        self.maml.melody_names['base2']= melody_out
+        self.maml.melody_original['base2'] = {'notes': ["2:1.2 2 2 2 2 2 2 2 2"],'type':'note_beats', 'name': 'base2'}
+        note_beats = self.maml.replace_notes_beats("replace_in", ["base", "base2"],{'notes'})
+    
+        self.assertEqual(note_beats['notes'], [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 0.0, 1.0])
+        self.assertEqual(note_beats['beats'], ['1.2', '1.2', '1.2', '1.2', '1.2', '1.2', '1.2', '1.2', '1.2', '1.2', '1.2', '1.2', '1.2', '1.2', '1.2', '1.2', '1.2', '1.2'])
 class TestNegatives (unittest.TestCase):
     def test_major_negatives(self):
         note_data = {"header": {"tempo": 120, "signature": [4, 4],

@@ -85,7 +85,7 @@ class ShowTime():
         return
 
 
-    def thread_on(self, port, note_data, is_broadcast=False):
+    def thread_on(self, port, note_data, is_broadcast=True):
         convert = ConvertNote()
         result = []
         header = note_data.get('header', {})
