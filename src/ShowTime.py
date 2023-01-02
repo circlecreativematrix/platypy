@@ -64,7 +64,8 @@ class ShowTime():
 
 
     def thread_system_call(self,call, time, ignore_logging = False):
-
+        if time < 0 : 
+            time = 0
         sleep(time)
         #print('syscall thread ossystem')
         os.system(call)
