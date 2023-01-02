@@ -63,7 +63,8 @@ class ShowTime():
 
 
     def thread_system_call(self,call, time, ignore_logging = False):
-
+        if time < 0 : 
+            time = 0
         sleep(time)
         #print('syscall thread ossystem')
         os.system(call)
@@ -147,13 +148,16 @@ class ShowTime():
                 #print('called', command)
                 call = note.get('value', None)
                 print(wait, 'wait is that')
-                syscall = threading.Thread(target=self.thread_system_call, args=(call, wait-700/1000,))
+                syscall = threading.Thread(target=self.thread_system_call, args=(call, wait-650/1000,))
                 syscall.start()
                 continue
             else:
-                msg = mido.Message('note_on', note=min(pass_note,127), channel=ch-1, velocity= int(note.get("vol", 64)))
+                channel = ch -1
+                if ch-1 < 0 : 
+                    channel = 0 
+                msg = mido.Message('note_on', note=min(pass_note,127), channel=channel, velocity= int(note.get("vol", 64)))
                 x = threading.Thread(target=self.thread_waiting, args=(msg, wait, port,))
-                msg_off = mido.Message('note_off', note=pass_note, channel=ch-1, velocity =int(note.get("vol", 64)) )
+                msg_off = mido.Message('note_off', note=pass_note, channel=channel, velocity =int(note.get("vol", 64)) )
                 # wait this many before sending off note
                 wait_off = wait + note.get("dur", 0)/1000  -.001 # this 10*1000 is bogus but makes it not cutoff
                 sustain = note.get("sustain", None)
