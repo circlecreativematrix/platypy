@@ -1,0 +1,47 @@
+version: 0.0.1
+header: 
+  name: sample
+  start_key: "c6"
+  key_type: "harmonic_minor"
+  halfstep_offset: 5
+  tempo: 120
+melody: 
+  - name: one
+    octave: -2
+    offset: [0, 3]
+    type: note_beats
+    notes: [ "4:1.16 2 0 2 0 2 0 2","4:1.16 2 0 2 0 2 0 2"] #[1/2, 1/2]
+
+  - name: two
+    type: note_beats
+    octave: -2
+    offset: [-4, -2]
+    notes: [ "0:1.16 4 3 4 0 3 4 3","0:1.16 4 3 4 0 3 4 3"] # [1/2 , 1/2]
+
+  - name: three
+    type: note_beats
+    octave: -2
+    offset: [-6, -3]
+    notes: [ "-3:1.16 5 4 5 0 5 4 5","-3:1.16 5 4 5 0 5 4 5"] # [1/2 , 1/2]
+
+  - name: alpha
+    type: note_beats
+    offset: [0,3]
+    notes: [ "0:1.4 3 5 4", "0:1.4 3 5 4"] # [1/1 , 1/1]
+
+  - name: beta
+    type: note_beats
+    offset: [3,5]
+    notes: [ "0:1.8 2 4 2", "0:1.8 2 4 2"] #[1/2 , 1/2]
+
+songs: 
+  - comment: this shows left side
+    song: [[{mu: 2}, "one", 'two', 'three'],
+            [{mu: 1}, "one" , "three", "two"]]
+    channel: 2
+
+  - comment: this shows right side  
+    song: [[{mu: 2}, 'alpha', 'beta'],
+          [{mu: 1}, 'beta', 'alpha']]
+    channel: 1
+
