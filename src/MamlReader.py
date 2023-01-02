@@ -5,24 +5,37 @@ import mido
 import json
 from ConvertNote import ConvertNote
 import copy
+import re
+from urllib.parse import parse_qs
+import math
 class MamlReader():
     def __init__(self):
         self.args = self.argsToDict()
         self.header = {}
         self.melodies = []
         self.melody_names = {}
+        self.melody_original = {}
         self.songs = []
-        
+        self.prev_beat = "1.4"
         self.show = ShowTime()
+        self.melody_types = { "note_beats", 'beat_and_string',"beat_and_named" ,"beat_and_notes"}
+        self.flags = {'staccatto': 'stac' , 'flags': 'fl', 'offset': 'of', 'multiply': 'mu', 'rest': 'rest',
+        'beats': 'beats', 'notes': 'notes'}
         #self.main()
 
     def load_maml(self, loaded_yaml):
-        self.header = loaded_yaml['header']
+       
+        try:
+            self.header = loaded_yaml['header']
+        except: 
+            raise Exception("Check a validator to make sure your yaml is valid and has header, melody, songs")
         self.melodies = loaded_yaml['melody']
         for melody in self.melodies:
             name = melody['name']
+            self.melody_original[name] = melody
             sustain = melody.get('sustain', None)
-            octave = int(melody.get("octave", None) or 0)
+            octave = int(melody.get("octave", 0))
+            offset = melody.get('offset', [0])
             if melody.get('type') == "syscall":
                 melody_out = [{"command":"sys_call", "value": melody['call']}]
                 self.melody_names[name]= melody_out
@@ -42,46 +55,176 @@ class MamlReader():
                 
                 melody_out = self.notes_beats_to_notes(melody['notes'], melody['beats'], self.header['tempo'],sustain,octave, None)
                 self.melody_names[name]= melody_out
+        
+            elif melody.get('type') == "note_beats":
+              
+                melody_out = self.notes_to_notes(melody['notes'], self.header['tempo'],sustain,octave, None, offset, False)
+                self.melody_names[name]= melody_out
+                
             else:
                 self.melody_names[name]= melody['notes']
         self.songs = loaded_yaml['songs']
-      
 
+    def handle_multiply(self, string_melodies , multiply= 1):
+        result_output = []
+        note_output = []
+        for i in range(0, multiply):
+            result_output += string_melodies
+        # put notes in 
+        for melody in result_output:
+            finder = self.melody_names.get(melody)
+            if finder:
+                found_copy = copy.deepcopy(finder)
+                note_output += found_copy
+        return note_output
+
+   
+    def register_song_flags(self, melody):
+        # find object with flags in it 
+        multiply = 1
+        rest = False
+        strings = []
+        note_output = []
+        flag_out= {}
+        flag_out['strings'] = []
+        for item in melody:
+            print(item, 'item')
+            if type(item) == type({}):
+                if item.get(self.flags.get('multiply')):
+                    flag_out['multiply'] = item.get(self.flags.get('multiply'))
+                elif item.get('multiply'):
+                     flag_out['multiply'] = item.get(self.flags.get('multiply'))
+                if item.get(self.flags.get('rest')):
+                    flag_out['rest'] = item.get(self.flags.get('rest'))
+                elif item.get('_') or item.get('rest'):
+                    flag_out['rest'] = item.get(self.flags.get('rest'))
+                if item.get(self.flags.get('notes')):
+                    flag_out['notes'] = item.get(self.flags.get('notes'))
+                if item.get(self.flags.get('beats')):
+                    flag_out['beats'] =  item.get(self.flags.get('beats'))
+            if type(item) == type("string"):
+                flag_out['strings'].append(item)
+        return flag_out
+        # append out strings
+        # this only works with note_beats
+    def get_replacement_notes_beats(self, str_names, header):
+        if type(str_names) == type("string"):
+            str_names = [str_names]
+        melody = {'notes': [] , 'beats': []}
+        for name in str_names:    
+            melody_in = self.melody_original.get(name)
+            melody['notes'] += melody_in['notes']
+            get_notes_beats = True
+        if melody.get('notes'): 
+            #self, note_beats, tempo, sustain = 0 , octave = 0, chord = None, offset=[0],is_output_note_beat_obj = False):
+            notes_to_notes =  self.notes_to_notes(melody['notes'],header['tempo'],melody.get('sustain', 0),melody.get('octave', 0 ), None, melody.get('offset',[0]), get_notes_beats)
+            if not notes_to_notes:
+                raise Exception("notes_to_notes did not work for" + str_names)
+            return notes_to_notes
+        else: 
+            raise Exception("melody not found in melody_original:" +  str_names)
     def handle_songs(self):
         song_out = []
         i = 0 
         for song in self.songs:
-          
+           
             song_data = {}
             song_data['header'] = self.header
             song_data['ch']= song.get('channel', 1)
             song_data['commands'] = []
+            note_output = []
             if song.get('type') == "split_string":
                 song['song'] = [*song['song']]
-               
-            for key, val in song.items():
-                if key == 'song':
-                    for melody in val:
-                        rest_all = False
-                        if melody[0] == "_":
+            
+            song_in = song.get('song', None)
+            
+            if song_in:  
+                print(i, 'song_number')
+                for melody in song_in:
+                    rest_all = False
+                    if type(melody) == type([]):
+                        is_filled = False
+                        flags = self.register_song_flags(melody)
+                        if flags.get('rest') :
+                            rest_all = True 
+                        if flags.get('notes'):
+                            notes = flags.get('notes')
+                            if type(notes) == type([]):
+                                note = notes[0] 
+                                if type(note) == type("string"):
+                                    note_output += self.replace_notes_beats( notes, flags.get('strings', None), {'notes'})
+                                    is_filled = True
+                            elif type(notes) == type("string"):
+                                note_output += self.replace_notes_beats( notes, flags.get('strings', None), {'notes'})
+                                is_filled = True
+                            
+                        if flags.get('beats'):
+                            beats = flags.get('beats')
+                            if type(beats) == type([]):
+                                beat = beats[0] 
+                                if type(beat) == type("string"):
+                                    note_output += self.replace_notes_beats( beats, flags.get('strings', None), {'beats'})
+                            elif type(beats) == type("string"):
+                                note_output += self.replace_notes_beats( beats, flags.get('strings', None), {'beats'})
+                                is_filled = True
+
+                        if not is_filled:   
+                            note_output += self.handle_multiply( flags['strings'], flags.get('multiply',1))
+                        melody = flags.get('strings', None)
+                    elif type(melody == type("string")):
+                        
+                        if melody[0] == "_" :
                             melody = melody[1:]
                             rest_all= True
-                          
                         finder = self.melody_names.get(melody)
-                       
                         if finder:
-                            found_copy = copy.deepcopy(finder)
-                            for note in found_copy:
-                                if rest_all:
-                                  
-                                    note['midi_note'] = -1
-                                    #note['dur'] = note.get('dur') * -1
-                                note['ch'] = song.get('channel', note.get('ch', 1))
-                                song_data['commands'].append(note)
-            song_out.append(copy.deepcopy(song_data))
+                            note_output += copy.deepcopy(finder)
+                
+                    for note in note_output:
+                        
+                        if rest_all:
+                            print('rest_all!', note)
+                            note['rest'] = True
+                            note['midi_note'] = -1
+                        note['name'] = melody
+                        note['ch'] = song.get('channel', note.get('ch', 1))
+                        song_data['commands'].append(copy.deepcopy(note))
+                song_out.append(copy.deepcopy(song_data))
+                rest_all = False
             i+=1
-      
         return song_out
+
+    def replace_notes_beats(self,replacement_melody_names, base_melody_names, set_return={'notes', 'beats'}):
+        note_beat_obj = {'notes': [], 'beats': []}
+        if type(replacement_melody_names) == type('string'):
+            replacement_melody_names = [replacement_melody_names]
+        if not replacement_melody_names:
+            raise Exception("replace note beats: need {notes|beats : string}")
+        # if type(replacement_melody_names[0]) == type(1.1) or type(replacement_melody_names[0]) == type(1):
+        #     # base beats 
+        #     if 'notes' in set_return:
+        #         replacement_melody_names = 
+        #     if 'beats' in set_return:
+
+
+        replacement_notes_beats  = self.get_replacement_notes_beats(replacement_melody_names, self.header)
+        
+        # combine all notes and beats together
+        for melody_name in base_melody_names:
+            note_beat_obj_in = self.get_replacement_notes_beats(melody_name, self.header)
+            note_beat_obj['beats'] += note_beat_obj_in['beats']
+            note_beat_obj['notes'] += note_beat_obj_in['notes']
+        # replace 
+   
+        if 'notes' in set_return:
+            for i in range(0, len(note_beat_obj['notes'])):
+                note_beat_obj['notes'][i] = replacement_notes_beats['notes'][i %len(replacement_notes_beats['notes']) ]
+        if 'beats' in set_return:   
+            for i in range(0, len(note_beat_obj['beats'])):
+                note_beat_obj['beats'][i] = replacement_notes_beats['beats'][i %len(replacement_notes_beats['beats']) ]
+
+        return note_beat_obj   
+    
 
     def main(self):
         
@@ -98,17 +241,236 @@ class MamlReader():
             #output_port = mido.get_output_names
             print('using', name, note_datas, 'note datas')
             port = mido.open_output(name)
+            i =  0
             for song in note_datas:
-                show = ShowTime()
-                results.append(show.thread_on(port, song))
-                show.start()
+                print(i, 'song')
+                results.append(self.show.thread_on(port, song))
+                i +=1 
+            self.show.start()
+
+    def handle_chord(self,note_beat, tempo= None, octave = 0,offset=0,is_output_note_beat_obj= False):
+        if not tempo : 
+           tempo =  self.header['tempo']
+        # take array [1,"3","2:44", ]
+        note_output =[]
+        if type(note_beat) != type([]):
+            raise Exception("chord is not in an list")
+        for note in note_beat:
+            noter = {}
+            print(type(note), "typer should be string or num" )
+            if type(note) == type("string"):
+               noter = self.note_beat_split(note)
+            
+            # if number :
+            elif type(note) == type(999):
+                noter = self.note_beat_split(str(note))
+            else:
+                raise Exception("Could not find notebeat:"+ note + ":" + str(type(note)))
+            if not noter:
+                continue
+            print('note', noter['note'], octave, 'octave!', offset, 'offset')
+            if is_output_note_beat_obj:
+                return {  'notes': noter['note']+octave*7+offset, 'beats': noter['beat']}
+            note_output.append({
+                "note": noter['note']+octave*7+offset,
+                **self.show.convert_beat_to_dur_single(noter['beat'], tempo),
+                "hold": 1,
+                 **noter['flags']
+                }
+                )
+            
+        return note_output
+        # if string: 
+            # "2", or "1:1.4" or 1:1.4:_ (previous flags)
+
+    def handle_note_flags(self,flag_str):
+        key = self.flags['flags']
+        result = {}
+        flags = parse_qs(flag_str)
+        if flags.get(key, None):
+            for flag in flags.get(key):
+                if flag == 'st' or flag == 'staccatto':
+                     result[self.flags['staccatto']] = 1
+        if flags.get(self.flags['offset'], None) or flags.get("offset",None) :
+            result[self.flags['offset']] = int(flags[self.flags['offset']][0])
+                   
+        return result
+
+    def note_beat_split(self, note_beat):
+        if note_beat.strip() == '':
+            return None
+        note_beat = note_beat.strip()
+        noter = note_beat.split(":")
+        length = len(noter)
+        note = None
+        beat = None
+        flags = None
+        if length == 1:
+            note = float(noter[0])
+            beat = self.prev_beat
+
+        elif length == 2: 
+            note = float(noter[0])
+            beat = str(noter[1])
+            self.prev_beat = beat
+        elif length == 3: 
+            note = float(noter[0])
+            if noter[1] == '':
+                 beat = self.prev_beat
+            else:
+                beat = str(noter[1])
+            flags= self.handle_note_flags(str(noter[2]))
+        else: 
+            pass
+        return {'note': note, 'beat': beat, 'flags': flags or {}} 
+    def handle_staccatto(self,noter, tempo= None, octave=0,offset=0, is_output_note_beat_obj= False):
+        if not tempo:
+            tempo = self.header['tempo']
+        note_output = []
+        beat = round(float(noter['beat']-1.0)*2.0+1.0, 4)
+        if is_output_note_beat_obj:
+            note_beat_obj = {'notes': [], 'beats': []}
+            
+            note_beat_obj['notes'].append(noter['note']+octave*7+offset)
+            note_beat_obj['beats'].append(beat)
+
+            note_beat_obj['notes'].append(noter['note'])
+            note_beat_obj['beats'].append(-beat)
+            return note_beat_obj
+        else:
+            note_output.append({
+                "note": noter['note']+octave*7+offset,
+                **self.show.convert_beat_to_dur_single(beat, tempo),
+                }
+                )
+            note_output.append({
+                "note": noter['note'], # this is going to be rest, not will not matter
+                **self.show.convert_beat_to_dur_single(-beat, tempo),
+                }
+                )
+       
+        return note_output
+
+    def add_note(self, noter,tempo = None, octave = 0, offset = 0,is_output_note_beat_obj= False):
+        if not tempo : 
+           tempo =  self.header['tempo']
+        if is_output_note_beat_obj:
+            note_beat_obj = {'notes': [], 'beats': []}
+            
+            note_beat_obj['notes'].append(noter['note']+octave*7+offset)
+            note_beat_obj['beats'].append(noter['beat'])
+            #print('noteadd', note_beat_obj)
+            return note_beat_obj
+        else:    
+            note_output = []
+            note_output.append({
+                "note": noter['note']+octave*7+offset,
+                **self.show.convert_beat_to_dur_single(noter['beat'], tempo),
+                **noter['flags']
+                }
+                )
+        return note_output
+    def handle_note_string(self,notes, tempo = None, octave=0, offset = 0, is_output_note_beat_obj=False):
+       
+        if not tempo : 
+           tempo =  self.header['tempo']
+        # take string "1:1.4:flags=pizzacato" or "1" or "1:1.4" or 1:1.4:_
+        note_output = []
+        note_beat_obj = {}
+        if is_output_note_beat_obj:
+            note_beat_obj = {'notes': [], 'beats': []}
+        
+        note_beats = re.split('\s+', notes)
+        for note_beat in note_beats:
+            noter  = self.note_beat_split(note_beat) 
+            if not noter:
+                continue
+            flags = noter.get('flags', None) 
+
+            if is_output_note_beat_obj:
+                if flags and flags.get(self.flags['staccatto'],None):
+                    note_beat_obj_in = self.handle_staccatto(noter,None, octave, offset,is_output_note_beat_obj=True)
+                    note_beat_obj['beats'] += note_beat_obj_in['beats']
+                    note_beat_obj['notes'] += note_beat_obj_in['notes']
+
+                if flags and flags.get(self.flags['offset'],None):
+                    flag_offset = flags.get(self.flags['offset'],0)
+                    note_beat_obj_in = self.add_note(noter,None, octave,offset+flag_offset, is_output_note_beat_obj=True )
+                    note_beat_obj['beats'] += note_beat_obj_in['beats']
+                    note_beat_obj['notes'] += note_beat_obj_in['notes']
+                else: 
+                    note_beat_obj_in =  self.add_note(noter,None, octave,offset, is_output_note_beat_obj= True)
+                    note_beat_obj['beats'] += note_beat_obj_in['beats']
+                    note_beat_obj['notes'] += note_beat_obj_in['notes']
+            else:
+                if flags and flags.get(self.flags['staccatto'],None):
+                    note_output += self.handle_staccatto(noter,None, octave, offset,False)
+                if flags and flags.get(self.flags['offset'],None): 
+                    flag_offset = flags.get(self.flags['offset'],0)
+                    note_output = self.add_note(noter,None, octave,offset+flag_offset, False )
+                else: 
+                    note_output += self.add_note(noter,None, octave,offset, False)
+        
+        if is_output_note_beat_obj:
+            return note_beat_obj
+        return note_output
+
+    def handle_number(self,note_beat,octave=0,offset=0, is_output_note_beat_obj= False):
+         return self.handle_note_string(str(note_beat),None, octave,offset,is_output_note_beat_obj=True)
+
+    def split_note_and_beats_from_note_beats(self, notes):
+        pass
+
+    def notes_to_notes(self, note_beats, tempo, sustain = 0 , octave = 0, chord = None, offset=[0],is_output_note_beat_obj = False):
+        note_output = []
+        convert = ConvertNote()
+        
+        if not tempo: 
+            tempo = self.header['tempo']
+        if not offset:
+            offset = [0]
+        len_offset = len(offset)
+            
+        if chord and type(chord) == type(4):
+            chord = [chord] # if number, make array with that number
+        i = 0 
+        note_beat_obj = {'notes': [], 'beats': []}
+        for note_beat in note_beats:
+            if is_output_note_beat_obj:
+                
+                if type(note_beat) == type([]):
+                    note_beat_obj_in = self.handle_chord(note_beat,tempo,octave, offset[i%len_offset],is_output_note_beat_obj)
+                    note_beat_obj['beats'] += note_beat_obj_in['beats']
+                    note_beat_obj['notes'] += note_beat_obj_in['notes']
+                elif type(note_beat) == type("string"):
+                    note_beat_obj_in = self.handle_note_string(note_beat,tempo,octave,offset[i%len_offset],is_output_note_beat_obj)
+                    note_beat_obj['beats'] += note_beat_obj_in['beats']
+                    note_beat_obj['notes'] += note_beat_obj_in['notes']
+                elif type(note_beat) == type(0):
+                    note_beat_obj_in = self.handle_number(note_beat,tempo,octave,offset[i%len_offset],is_output_note_beat_obj)
+                    note_beat_obj['beats'] += note_beat_obj_in['beats']
+                    note_beat_obj['notes'] += note_beat_obj_in['notes']
+            else:
+                if type(note_beat) == type([]):
+                    note_output += self.handle_chord(note_beat,tempo,octave, offset[i%len_offset],False)
+                    
+                elif type(note_beat) == type("string"):
+                    note_output += self.handle_note_string(note_beat,tempo,octave,offset[i%len_offset],False)
+                elif type(note_beat) == type(0):
+                    note_output += self.handle_number(note_beat,tempo,octave,offset[i%len_offset],False)
+            i +=1 
+       
+        if is_output_note_beat_obj:
+            return note_beat_obj
+        
+        return note_output
 
 
     def named_beats_to_notes(self, named_notes, beats, tempo, sustain = 0 , octave = None, chord = None):
         note_output = []
         convert = ConvertNote()
         if not tempo: 
-            tempo = self.header.tempo
+            tempo = self.header['tempo']
         if chord and type(chord) == type(4):
             chord = [chord]
         #"chord": chord[i%len(chord)] 
@@ -144,7 +506,7 @@ class MamlReader():
     def notes_beats_to_notes(self, notes, beats, tempo, sustain = 0 , octave = None, chord = None):
         note_output = []
         if not tempo: 
-            tempo = self.header.tempo
+            tempo = self.header['tempo']
         if chord and type(chord) == type(4):
             chord = [chord]
         #"chord": chord[i%len(chord)] 
@@ -213,7 +575,7 @@ class MamlReader():
             if arg =='--list-drivers' or arg == '-l':
                 print( mido.get_output_names())
                 exit()
-        print(results)
+        #print(results)
         return results
 
 

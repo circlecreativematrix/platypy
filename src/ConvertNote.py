@@ -470,68 +470,74 @@ class ConvertNote():
         self.key_type = self.types["natural_minor"]
     def set_start_note(self, note):
         self.start_note = self.midi_note[note]
-    def set_key_type (self, type):
+    def set_key_type (self, type_in):
         # TODO: come up with things here
-        self.key_type = self.types[type]    
+        self.key_type = self.types[type_in]  
+
     def calculateOffset(self, my_note):
         minus = 1
         if(my_note == ''):
             return [0, 0, 0]
         if(int(my_note) < 0):
             minus = -1
-
-        note = math.floor(my_note) % 7
-
+           
+        note = int(my_note) % 7
+        #print('note!', note)
         offset = 0
-
+        # offset = math.floor((my_note - note) / 7) * 12
+        #print(my_note ,'note', note, 'note', math.floor((my_note - note) / 7) * 12)
         if minus == 1:
-            offset = math.floor((my_note - note) / 7) * 12
+            offset = int(abs(my_note - note) / 7) * 12
         else:
-            offset = math.floor((abs(my_note - note) / 7)) * 12
-
-        print([offset, note, minus])
+            offset = int((abs( my_note - note)) / 7) * 12
+        
+        #print('offset', offset)
+          
+        
         return [offset, note, minus]
 
-    def handle_key_type(self, note=None, sharpflat=0):
+    def handle_key_type(self, note=None, sharp_flat = 0):
         [offset, note, minus] = self.calculateOffset(note)
-
-        added_offsets = self.start_note + sharpflat + offset*minus
-        note_shift = self.key_type.get(note, None)
-        print(added_offsets, note_shift, note)
-        if(note_shift is None):
+        #print('sharpflat', sharp_flat)
+        added_offsets = self.start_note + sharp_flat + offset*minus
+        #print('added_offsets', added_offsets)
+        base_note = self.key_type.get(note, None)
+        if(base_note is None):
             return None
-        return note_shift + added_offsets
+        return base_note + added_offsets
 
-    def getStartNoteOffset(self, key, octave=3, sharp_flat=0, zeroOffset=True):
-        if (type(octave) == type(0)):
-            octave = str(octave)
+    # def getStartNoteOffset(self, letter_note, octave=3, sharp_flat=0):
+    #     key = letter_note[0]
+    #     if (type(octave) == type(0)):
+    #         octave = str(octave)
+     
+    #     # if (type(key) == type(0)){
+    #     #     if (zeroOffset && key > -1 ){
+    #     #         key -=2
+    #     #     }
+    #     # }
+    #     if (sharp_flat == 0):
+    #         return self.midi_note[key+octave]
 
-        # if (type(key) == type(0)){
-        #     if (zeroOffset && key > -1 ){
-        #         key -=2
-        #     }
-        # }
-        if (sharp_flat == 0):
-            return self.midi_note[key+''+octave]
+    #     else:
+    #         step = None
+    #         if sharp_flat == -1:
+    #             step = '@'
+    #         else:
+    #             step = "#"
+    #         print('step', step)
+    #         if (step == '@'):
+    #             if(key == 'f' or key == 'c'):
+    #                 step = ''
+    #                 key = chr(ord(key)-1)  # decrement by one half step
 
-        else:
-            step = None
-            if sharp_flat == -1:
-                step = '@'
-            else:
-                step = "#"
-            print('step', step)
-            if (step == '@'):
-                if(key == 'f' or key == 'c'):
-                    step = ''
-                    key = chr(ord(key)-1)  # decrement by one half step
+    #         if (step == '#'):
+    #             if (key == 'e' or key == 'b'):
+    #                 step = ''
+    #                 key = chr(ord(key)+1)  # increment by one half step
 
-            if (step == '#'):
-                if (key == 'e' or key == 'b'):
-                    step = ''
-                    key = chr(ord(key)+1)  # increment by one half step
-
-            # // if(zeroOffset){
-            # //     key = String.fromCharCode(key.charCodeAt(0)-1)
-            # // }
-            return self.midi_note[key+""+octave+step]
+    #         # // if(zeroOffset){
+    #         # //     key = String.fromCharCode(key.charCodeAt(0)-1)
+    #         # // }
+    #         print(self.midi_note[key+""+octave+step], 'midi_note')
+    #         return self.midi_note[key+""+octave+step]

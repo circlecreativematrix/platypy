@@ -1,4 +1,60 @@
-commands: 
-  - {"ts": 0, "dur": 250, "note": 66, "ch": 0, "hold": 0}
-  - {"ts": 5000,"dur": 2000, "note": 26, "ch": 0, "hold": 0}
-  - {"ts": 0, "dur": 250, "note": 35, "ch": 0,"hold": 0}
+
+header: 
+  start_key: "c6"
+  key_type: "major"
+  halfstep_offset: 5
+  tempo: 120
+melody: 
+  - name: foo1
+    type: beat_and_notes
+    notes: [2,0,2,0,2,
+            2,0,2,0,2,
+            2, 4, 0, 1,
+            2 ] 
+    beats: [ 1.8,-1.8,1.8,-1.8,1.2,
+            1.8,-1.8,1.8,-1.8,1.2,
+            1.4,1.4,1.4,1.4,
+            1.1, ]
+
+  - name: ex1-num-chords
+    comment: this is to make sure chords can play with numbers (and also partial) [1,2,3] and [1,2,"3"]
+    octave: -1
+    type: note_beats
+    notes: [[8,10,"12:1.4"],"1:1.8 
+           2 3 4 5 6 7" ]
+
+  - name: ex2-string-chords
+    commment: this is to make sure chords can play with strings ["1","2","3"]
+    octave: -1
+    type: note_beats
+    notes: [["8","10","12"],"1:1.8 
+           2 3 4 5 6 7" ]
+
+  - name: ex3-flag-staccato
+    commment: this is to make sure notes play with stacatto flag short and long
+    octave: -1
+    type: note_beats
+    notes: [ 0:1.4:fl=st , 1:1.4:fl=st, 0:1.4:fl=st, 1:1.4:fl=st]
+
+  - name: ex4-there-are-8-same
+    commment: I must be able to hear 8 notes
+    octave: -1
+    sustain: 1
+    type: note_beats
+    notes: [ 1:1.32 1 1 1 , 1 1 1 1] # this doesn't really work very well, but it shows a shortcoming for midi
+    # things drop due to on off midi colliding with eachother on same note.. 
+
+
+
+    
+
+  # - name: ex4-flag-staccato
+  #   commment: this is to make sure notes play with stacatto flag long
+  #   octave: -1
+  #   type: note_beats
+  #   notes: [0:_, 0:1.4:_]
+
+songs: 
+  - comment: this tests ext1 - ex10
+    song: [ex3-flag-staccato] #[ foo1, foo2,foo3, foo1, foo2, foo4]
+    channel: 1

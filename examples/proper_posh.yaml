@@ -1,0 +1,59 @@
+
+header: 
+  start_key: "c6"
+  key_type: "harmonic_minor"
+  halfstep_offset: 5
+  tempo: 120
+melody: 
+  - name: ex8-mult-ex1
+    type: note_beats
+    notes: [ "4:1.16 2 0 2 0 2"]
+
+  - name: ex8-mult-ex2
+    type: note_beats
+    offset: [3]
+    notes: [ "4:1.16 2 0 2 0 2"]
+
+  - name: ex8-mult-ex3
+    type: note_beats
+    offset: [0]
+    notes: [ "0:1.16 2 4 2 4 2"]
+
+  - name: ex8-mult-ex4
+    type: note_beats
+    offset: [3]
+    notes: [ "0:1.16 2 4 2 4 2"]
+
+  - name: ex8-mult-ex5
+    type: note_beats
+    offset: [3]
+    notes: [ "7 6 5 4 3 2 1 0 1 0 1 0 1"]
+
+  - name: ex8-mult-ex6
+    type: note_beats
+    offset: [0]
+    notes: [ "7 6 5 4 3 2 1 0 1 0 1 0 1"]
+
+  - name: ex8-mult-ex7
+    type: note_beats
+    offset: [0]
+    notes: [ "1 2 3 4 5 6 7 6 7 6 7 6 7"]
+
+  - name: breath1
+    type: note_beats
+    offset: [0]
+    notes: [ "4:1.4 0:-1.8 4:1.16 5"]
+
+songs: 
+  # - comment: this is for techno 
+  #   song: [fa,fa, fa ,fa,fa,fa, fa , la, la, la, la, la] #[ foo1, foo2,foo3, foo1, foo2, foo4]
+  #   channel: 1
+
+  - comment: this shows rest on first but not second
+    song: [[{mu: 1}, "ex8-mult-ex1"],
+            [{mu: 1},"ex8-mult-ex1", "ex8-mult-ex2", breath1],
+            [{mu: 1},"ex8-mult-ex3", "ex8-mult-ex4"],
+            [{mu: 1},"ex8-mult-ex4", "ex8-mult-ex5",breath1],
+           [{mu: 1},"ex8-mult-ex7","ex8-mult-ex4"],
+            "ex8-mult-ex6"] #[ foo1, foo2,foo3, foo1, foo2, foo4]
+    channel: 1

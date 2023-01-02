@@ -2,8 +2,8 @@
 #!/usr/bin/bash
 trap 'kill 0' EXIT 
 #EXIT
-source /Users/rob/projects/venv39/bin/activate
-pushd /Users/rob/projects/platypy
+source ../venv39/bin/activate
+pushd /Users/$(whoami)/projects/platypy
 YAML_INPUT=${1:-/Users/rob/projects/dat/tiktokthing3.yaml}
 INDRIVER=$2
 DEFAULT="IAC_DRIVER b1"
