@@ -1,15 +1,18 @@
 from ShowTime import ShowTime
 import yaml
 import sys
+from sys import exit
 import mido
+import mido.backends.rtmidi
 import json
+import rtmidi
 from ConvertNote import ConvertNote
 import copy
 import re
 from urllib.parse import parse_qs
 import math
 class MamlReader():
-    def __init__(self):
+    def __init__(self): 
         self.args = self.argsToDict()
         self.header = {}
         self.melodies = []
@@ -573,6 +576,8 @@ class MamlReader():
                 flags['driver'] = True
                 continue
             if arg =='--list-drivers' or arg == '-l':
+                mido.set_backend('mido.backends.rtmidi')
+                
                 print( mido.get_output_names())
                 exit()
         #print(results)
