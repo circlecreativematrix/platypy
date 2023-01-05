@@ -1,0 +1,1 @@
+pyinstaller MamlReader.spec
