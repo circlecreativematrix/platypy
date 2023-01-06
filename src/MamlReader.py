@@ -62,8 +62,8 @@ class MamlReader():
                 self.melody_names[name]= melody_out
         
             elif melody.get('type') == "note_beats":
-              
-                melody_out = self.notes_to_notes(melody['notes'], self.header['tempo'],sustain,octave, None, offset, False)
+              #notes_to_notes(self, note_beats, tempo, sustain = 0 , octave = 0, chord = None, offset=[0],is_output_note_beat_obj = False):
+                melody_out = self.notes_to_notes(melody['notes'], self.header['tempo'],sustain, octave, None, offset, False)
                 self.melody_names[name]= melody_out
                 
             else:
@@ -421,9 +421,10 @@ class MamlReader():
         if is_output_note_beat_obj:
             return note_beat_obj
         return note_output
-
+# self.handle_number(note_beat,tempo,octave,offset[i%len_offset],is_output_note_beat_obj)
     def handle_number(self,note_beat,octave=0,offset=0, is_output_note_beat_obj= False):
-         return self.handle_note_string(str(note_beat),None, octave,offset,is_output_note_beat_obj=True)
+                                    #self,notes, tempo = None, octave=0, offset = 0, is_output_note_beat_obj=False
+         return self.handle_note_string(str(note_beat),None, octave,offset,is_output_note_beat_obj)
 
     def split_note_and_beats_from_note_beats(self, notes):
         pass
@@ -431,7 +432,12 @@ class MamlReader():
     def notes_to_notes(self, note_beats, tempo, sustain = 0 , octave = 0, chord = None, offset=[0],is_output_note_beat_obj = False):
         note_output = []
         convert = ConvertNote()
-        
+        note_str = []
+        # if type(note_beats) == type([]):
+        #     if type(note_beats[0])== type(9):
+        #         for note in note_beats:
+        #             note_str.append( str(note))
+        #         note_beats = note_str
         if not tempo: 
             tempo = self.header['tempo']
         if not offset:
@@ -454,7 +460,7 @@ class MamlReader():
                     note_beat_obj['beats'] += note_beat_obj_in['beats']
                     note_beat_obj['notes'] += note_beat_obj_in['notes']
                 elif type(note_beat) == type(0):
-                    note_beat_obj_in = self.handle_number(note_beat,tempo,octave,offset[i%len_offset],is_output_note_beat_obj)
+                    note_beat_obj_in = self.handle_note_string(str(note_beat),tempo,octave,offset[i%len_offset],is_output_note_beat_obj)
                     note_beat_obj['beats'] += note_beat_obj_in['beats']
                     note_beat_obj['notes'] += note_beat_obj_in['notes']
             else:
@@ -464,7 +470,7 @@ class MamlReader():
                 elif type(note_beat) == type("string"):
                     note_output += self.handle_note_string(note_beat,tempo,octave,offset[i%len_offset],False)
                 elif type(note_beat) == type(0):
-                    note_output += self.handle_number(note_beat,tempo,octave,offset[i%len_offset],False)
+                    note_output += self.handle_note_string(str(note_beat),tempo,octave,offset[i%len_offset])
             i +=1 
        
         if is_output_note_beat_obj:
