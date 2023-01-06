@@ -1,1 +1,1 @@
-pyinstaller MamlReader.spec
+pyinstaller --paths . MamlReader.py

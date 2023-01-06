@@ -3,6 +3,7 @@ import threading
 import yaml
 from datetime import datetime
 import mido
+import copy
 import os
 import math
 rtmidi = mido.Backend('mido.backends.rtmidi')
@@ -35,6 +36,7 @@ class ShowTime():
         self.start_buffer = []
         self.i = 0
         self.index = 0
+        self.hold_off_notes = []
         self.hold_index = 1 
         self.sustain_hold = {}
         self.convert = ConvertNote()
@@ -43,12 +45,6 @@ class ShowTime():
         ##print(start_time)
         # 7:29 -7:34, took about a minute to startup, but that was probably going through all the
         # assuming only 5 channels
-        for i in range(0, 7):
-            self.channel_times[i] = self.start_time
-    def start(self):
-        for thread in self.start_buffer:
-            if not thread.is_alive():
-                 thread.start()
         
     def get_cur_time(self):
         dt = datetime.now().utcnow().timestamp()
@@ -74,35 +70,32 @@ class ShowTime():
             self.index +=1
         return
 
-    def thread_waiting(self,msg, time, port, ignore_logging = False, name="_"):
-
+    def play_note_wait(self,msg, time, port, ignore_logging = False, name="_"):
+        print('waiting', time)
+        
+       
+        if type(msg) == type([]):
+            print('upper', msg)
+            for message in msg:
+                port.send(message)
+                if not ignore_logging:
+                    print(name, 'note:',self.index, self.convert.midi_to_letter[message.note], message)
+        else:
+            print('lower')
+            port.send(msg)
+            if(msg.type == "note_on"):
+                self.index +=1 
+            if not ignore_logging:
+                print(name, 'note:',self.index, self.convert.midi_to_letter[msg.note], msg)
         sleep(time)
-        port.send(msg)
-        if(msg.type == "note_on"):
-            self.index +=1 
-        if not ignore_logging:
-            print(name, 'note:',self.index, self.convert.midi_to_letter[msg.note], msg)
-
+       
         return
 
-
-    def thread_on(self, port, note_data, is_broadcast=True):
-        convert = ConvertNote()
-        result = []
-        header = note_data.get('header', {})
-        start_key = header.get("start_key", None)
-        key_type = header.get("key_type", None)
-        note_to_key = header.get("note_to_key", None)
-        halfstep_offset = header.get('halfstep_offset', None)
-        #print("notekey", note_to_key)
-        if start_key:
-            convert.set_start_note(start_key)
-        if key_type:
-            convert.set_key_type(key_type)
-        i = 0
-     
-        for note in note_data["commands"]:
-            i+=1
+    def calculate_note(self, note, is_broadcast = True):
+            convert = ConvertNote()
+            header = note_data.get('header', {})
+            note_to_key = header.get("note_to_key", None)
+            halfstep_offset = header.get('halfstep_offset', None)
             pass_note = None
             name = note.get('name', None)
             beat = note.get('beat', None)
@@ -111,26 +104,30 @@ class ShowTime():
         
             ch = note.get("ch", 1)
             command = note.get('command', None)
-            #print(note['command'], 'note_Data', note['value'],"value")
-            wait = self.channel_times[ch%len(self.channel_times)]  # timestamp + this for start time
+        
+            chord_group = note.get("chord_group", None)
             current_hold = note.get("hold", 0)
             if named:
                 note['midi_note'] = convert.midi_note[named]
             if beat: 
                 note  = {**note , **self.convert_beat_to_dur_single(beat, header['tempo'])}
-            if not current_hold :
-                self.channel_times[ch] = wait + note.get("dur", 0)
 
             if note.get("midi_note", None) == -1:
                 # a rest has appeared!
-                continue
+                return [{"dur":note.get("dur", 0), "msg": mido.Message('note_on', note=pass_note, channel=ch-1, velocity = 0 )  }]
 
             if note.get("ts", 0):
-                # place it start_time + ts ms  directly there,
-                wait = (self.start_time + note["ts"])
+                raise Exception ( "ts for definite time not implemented yet! ")
+            #     # place it start_time + ts ms  directly there,
+            #     wait = (self.start_time + note["ts"])
+            # not going to work because not keeping track of current time, and not checking any of these notes are valid. Future notes may not get played :(
+            if command and command == "sys_call":
+                #print('called', command)
+                call = note.get('value', None)
+                if is_broadcast:
+                    return [{"dur": 0 , "call": self.thread_system_call, "args": [call, 700/1000]}]
+                
             note_in = note.get("note", None)
-            
-        
             if note_in != None:
                 if note_to_key:
                     note_in = note_to_key.get(str(note_in),note_in)
@@ -143,45 +140,82 @@ class ShowTime():
                 ##print(pass_note, 'pass_note, final note', note.get('half_steps', 0))
             else:
                 pass_note = note.get("midi_note", None)
-            wait = (wait - self.get_cur_time())/1000  # amount to wait
-            if wait < 0:
-                wait = 0
-            ##print(note["vol"], "volume")
+                if not pass_note:
+                     raise Exception ( "gotta have some note! midi_note or note ", note)
+
+            msg = mido.Message('note_on', note=min(pass_note,127), channel=ch-1, velocity= int(note.get("vol", 64)))
+            msg_off = mido.Message('note_on', note=pass_note, channel=ch-1, velocity = 0 )
+
+            sustain = note.get("sustain", None)
+            if sustain: 
+                if sustain == 1: 
+                    self.sustain_hold[pass_note] = msg_off
+                if sustain == 2: # clear sustained items 
+                    for _,v in self.sustain_hold.items():
+                        pass
+                        #self.play_note_wait(v, 0,port,False, name)
+                        #port.send(v)
+                    self.sustain_hold = {}
+            return [{"dur": note.get("dur", 0), "msg": msg , "hold" : current_hold, "chord_group": chord_group}]
             
           
-            if command and command == "sys_call":
-                #print('called', command)
-                call = note.get('value', None)
-                if is_broadcast:
-                    syscall = threading.Thread(target=self.thread_system_call, args=(call, wait-700/1000,))
-                    syscall.start()
-                continue
-            else:
-                msg = mido.Message('note_on', note=min(pass_note,127), channel=ch-1, velocity= int(note.get("vol", 64)))
-                
-                result.append(msg)
-                x = threading.Thread(target=self.thread_waiting, args=(msg, wait, port,False,name,))
-                msg_off = mido.Message('note_on', note=pass_note, channel=ch-1, velocity = 0 ) 
-                result.append(msg_off)
-                # wait this many before sending off note
-                wait_off = wait + note.get("dur", 0)/1000 #-100/1000  # this 10*1000 is bogus but makes it not cutoff
-                sustain = note.get("sustain", None)
-                if sustain: 
-                    if sustain == 1: 
-                        self.sustain_hold[pass_note] = msg_off
-                    if sustain == 2: # clear sustained items 
-                        for k,v in self.sustain_hold.items():
-                            port.send(v)
-                        self.sustain_hold = {}
-                else:
-                    ##print(wait, wait_off, 'wait,waitoff', "diff", wait_off-wait)
-                    off = threading.Thread(target=self.thread_waiting,
-                                    args=(msg_off, wait_off, port, False,name,))
-                    if is_broadcast:
-                        self.start_buffer.append(off)
-            if is_broadcast:
-                self.start_buffer.append(x)
-        return result
+      
+                    
+    def thread_on(self, port, note_data, is_broadcast=True):
+        convert = ConvertNote()
+        header = note_data.get('header', {})
+        start_key = header.get("start_key", None)
+        key_type = header.get("key_type", None)
+        if start_key:
+            convert.set_start_note(start_key)
+        if key_type:
+            convert.set_key_type(key_type)
+    
+        current_chord_group = None
+        chord_buffer = []
+        chord_buffer_off = []
+        for i in range(0, len(note_data['commands'])):
+            note = note_data['commands'][i]
+            note_results = self.calculate_note(note, is_broadcast)
+            # msgs = [ mido.Message('note_on', note=66, channel=1, velocity = 65 ),
+            # mido.Message('note_on', note=65, channel=1, velocity = 65 ),
+            # mido.Message('note_on', note=88, channel=1, velocity = 65 ),
+            # mido.Message('note_on', note=54, channel=1, velocity = 65 ),
+            # mido.Message('note_on', note=44, channel=1, velocity = 65 )]
+            # for msg in msgs:
+            #     port.send(msg)
+            for item in note_results:
+                chord_group = item.get("chord_group", None)
+                msg = item.get("msg")
+                dur = item.get("dur")
+          
+                    
+                if current_chord_group != chord_group:
+                    if len(chord_buffer) > 0:
+                        print('play from buffer')
+                        self.play_note_wait(chord_buffer,dur/1000,port,False, note.get('name'))
+                        self.play_note_wait(chord_buffer_off,0,port,False, note.get('name'))
+                        chord_buffer = []
+                        chord_buffer_off = []
+                    current_chord_group = chord_group
+                if chord_group == current_chord_group:
+                    print('appending')
+                    chord_buffer.append(msg)
+                    msg_off = copy.deepcopy(msg)
+                    msg_off.velocity = 0
+                    chord_buffer_off.append(msg_off)
+                # if not chord_group and msg:
+                #     self.play_note_wait(msg, dur/1000, port, False, note.get('name'))
+
+            # pump the chord_buffer if anything is left
+        if len(chord_buffer) > 0:
+            print('play from buffer')
+            self.play_note_wait(chord_buffer,dur/1000,port,False, note.get('name'))
+            self.play_note_wait(chord_buffer_off,0,port,False, note.get('name'))
+            chord_buffer = []
+            chord_buffer_off = [] 
+    
+            
 
     def handle_decimal(self, note_in, halfstep_offset = 0):
         minus = 1

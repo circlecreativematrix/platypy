@@ -6,9 +6,11 @@ import mido
 import mido.backends.rtmidi
 import json
 import rtmidi
+import uuid
 from ConvertNote import ConvertNote
 import copy
 import re
+import threading
 from urllib.parse import parse_qs
 import math
 class MamlReader():
@@ -237,7 +239,6 @@ class MamlReader():
             loaded_yaml = self.show.use_file(yaml_path)
             self.load_maml(loaded_yaml)
             note_datas= self.handle_songs()
-            results = []
             name = "IAC_DRIVER b1"
             if self.args.get('driver'):
                 name = self.args.get('driver')
@@ -247,15 +248,17 @@ class MamlReader():
             i =  0
             for song in note_datas:
                 print(i, 'song')
-                results.append(self.show.thread_on(port, song))
+                thread = threading.Thread(target=self.show.thread_on, args=(port, song,))
+                thread.start()
                 i +=1 
-            self.show.start()
+        #self.show.start()
 
     def handle_chord(self,note_beat, tempo= None, octave = 0,offset=0,is_output_note_beat_obj= False):
         if not tempo : 
            tempo =  self.header['tempo']
         # take array [1,"3","2:44", ]
         note_output =[]
+        chord_group_name = str(uuid.uuid4())
         if type(note_beat) != type([]):
             raise Exception("chord is not in an list")
         for note in note_beat:
@@ -271,13 +274,14 @@ class MamlReader():
                 raise Exception("Could not find notebeat:"+ note + ":" + str(type(note)))
             if not noter:
                 continue
-            print('note', noter['note'], octave, 'octave!', offset, 'offset')
+            #print('note', noter['note'], octave, 'octave!', offset, 'offset')
             if is_output_note_beat_obj:
-                return {  'notes': noter['note']+octave*7+offset, 'beats': noter['beat']}
+                return {  'notes': noter['note']+octave*7+offset, 'beats': noter['beat'], "chord_group": chord_group_name}
             note_output.append({
                 "note": noter['note']+octave*7+offset,
                 **self.show.convert_beat_to_dur_single(noter['beat'], tempo),
                 "hold": 1,
+                "chord_group": chord_group_name,
                  **noter['flags']
                 }
                 )
@@ -519,6 +523,7 @@ class MamlReader():
             if type(note) == type([]):
                 # make chord
                 j = 0
+                chord_group_name = str(uuid.uuid4())
                 for cnote in note:
                     hold = 1
                     if j == len(note)-1:
@@ -527,6 +532,7 @@ class MamlReader():
                     "note" : float(cnote),
                     "sustain": sustain,
                     "hold":hold,
+                    "chord_group": chord_group_name,
                      **self.show.convert_beat_to_dur_single(beats[i%len(beats)], tempo)
                      })
                     j +=1
