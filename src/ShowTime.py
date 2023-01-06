@@ -113,7 +113,7 @@ class ShowTime():
 
             if note.get("midi_note", None) == -1:
                 # a rest has appeared!
-                return [{"dur":note.get("dur", 0), "msg": mido.Message('note_on', note=pass_note, channel=ch-1, velocity = 0 )  }]
+                return [{"dur":note.get("dur", 0), "msg": mido.Message('note_on', note=0, channel=ch-1, velocity = 0 )  }]
 
             if note.get("ts", 0):
                 raise Exception ( "ts for definite time not implemented yet! ")
@@ -142,7 +142,7 @@ class ShowTime():
                 if not pass_note:
                      raise Exception ( "gotta have some note! midi_note or note ", note)
 
-            msg = mido.Message('note_on', note=min(pass_note,127), channel=ch-1, velocity= int(note.get("vol", 64)))
+            msg = mido.Message('note_on', note=min(int(pass_note),127), channel=ch-1, velocity= int(note.get("vol", 64)))
             msg_off = mido.Message('note_on', note=pass_note, channel=ch-1, velocity = 0 )
 
             sustain = note.get("sustain", None)
