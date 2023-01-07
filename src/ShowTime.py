@@ -79,15 +79,20 @@ class ShowTime():
                 port.send(message)
                 if not ignore_logging:
                     print(name, 'note:',self.index, self.convert.midi_to_letter[message.note], message)
-            
+            sleep(time)
         else:
             port.send(msg)
             if(msg.type == "note_on"):
                 self.index +=1 
             if not ignore_logging:
                 print(name, 'note:',self.index, self.convert.midi_to_letter[msg.note], msg)
-        sleep(time)
-       
+            sleep(time)
+            #msg_off = copy.deepcopy(msg)
+            msg.velocity = 0
+            print('velocity is 0')
+            if not ignore_logging:
+                print(name, 'note:',self.index, self.convert.midi_to_letter[msg.note], msg)
+            port.send(msg)
         return
 
     def calculate_note(self, note, is_broadcast, convert):
@@ -113,7 +118,7 @@ class ShowTime():
 
             if note.get("midi_note", None) == -1:
                 # a rest has appeared!
-                return [{"dur":note.get("dur", 0), "msg": mido.Message('note_on', note=pass_note, channel=ch-1, velocity = 0 )  }]
+                return [{"dur":note.get("dur", 0), "msg": mido.Message('note_on', note=0, channel=ch-1, velocity = 0 )  }]
 
             if note.get("ts", 0):
                 raise Exception ( "ts for definite time not implemented yet! ")
@@ -142,7 +147,7 @@ class ShowTime():
                 if not pass_note:
                      raise Exception ( "gotta have some note! midi_note or note ", note)
 
-            msg = mido.Message('note_on', note=min(pass_note,127), channel=ch-1, velocity= int(note.get("vol", 64)))
+            msg = mido.Message('note_on', note=min(pass_note,127), channel=ch-1, velocity= int(note.get("vol", 65)))
             msg_off = mido.Message('note_on', note=pass_note, channel=ch-1, velocity = 0 )
 
             sustain = note.get("sustain", None)
@@ -151,9 +156,9 @@ class ShowTime():
                     self.sustain_hold[pass_note] = msg_off
                 if sustain == 2: # clear sustained items 
                     for _,v in self.sustain_hold.items():
-                        pass
-                        #self.play_note_wait(v, 0,port,False, name)
-                        #port.send(v)
+                        
+                        self.play_note_wait(v, 0,port,False, name)
+                        port.send(v)
                     self.sustain_hold = {}
             return [{"dur": note.get("dur", 0), "msg": msg , "hold" : current_hold, "chord_group": chord_group, "sustain": sustain}]
             
