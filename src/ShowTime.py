@@ -42,6 +42,9 @@ class ShowTime():
         self.convert = ConvertNote()
         self.channel_times = {1: 0, 2: 0, 3: 0, 4: 0}
         self.start_time = self.get_cur_time()
+
+        self.convert = ConvertNote()
+       
         ##print(start_time)
         # 7:29 -7:34, took about a minute to startup, but that was probably going through all the
         # assuming only 5 channels
@@ -171,7 +174,7 @@ class ShowTime():
         start_key = header.get("start_key", None)
         key_type = header.get("key_type", None)
         if start_key:
-            convert.set_start_note(start_key)
+            self.convert.set_start_note(start_key)
         if key_type:
             convert.set_key_type(key_type)
     
@@ -227,6 +230,7 @@ class ShowTime():
 
     def handle_decimal(self, note_in, halfstep_offset = 0):
         minus = 1
+        print('halfstep-offsets', halfstep_offset)
         if note_in < 0: 
             minus = -1
         remaining = note_in % 1
