@@ -3,6 +3,7 @@ import threading
 import yaml
 from datetime import datetime
 import mido
+import fractions
 import copy
 import os
 import math
@@ -246,7 +247,17 @@ class ShowTime():
             
         return 0
 
-    # csv commands
+    def convert_duration_to_beat(self,duration, bpm):
+        #250 ms 
+        bps = bpm / 60.0
+        spb = 1/ bps # seconds per beat
+        mspb = 1000 * spb # ms per beat
+        fraction =  fractions.Fraction(float(duration /mspb) ) #.limit_denominator()
+        if fraction == 1:
+            return "1.1"
+        else:
+            return str(fraction).replace('/', '.')
+
     def convert_beat_to_dur_single(self, beat, bpm):
         bps = bpm / 60.0
         spb = 1/ bps # seconds per beat
@@ -265,6 +276,7 @@ class ShowTime():
             return {"dur": fraction * mspb *4*-1, "midi_note": -1}
         else:
             return {"dur": fraction * mspb*4 }
+
 
     def convert_beat_to_dur(self, obj, bpm):
         beat = obj.get('beat', None)

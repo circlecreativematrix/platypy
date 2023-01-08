@@ -416,6 +416,17 @@ class ConvertNote():
                 7: 2*5+1*2
 
             },
+            "major_penta": {
+                0: 0,
+                1: 2,
+                2: 2*2,
+                3: 0,
+                4: 2*3+1,
+                5: 2*4+1,
+                6: 0,
+                7: 2*5+1*2
+
+            },
             # natural minor
             # R W H W W H W W
             # 0 1 2 3 4 5 6
@@ -440,6 +451,15 @@ class ConvertNote():
                 4: 2*3+1,
                 5: 2*3+1*2,
                 6: 2*4+1*3
+            },
+            "harmonic_minor_penta": {
+                0: 0,
+                1: 2,
+                2: 2+1,
+                3: 0,
+                4: 2*3+1,
+                5: 2*3+1*2,
+                6: 0
             },
             # melodic ascending
             # R W H W W W W H
@@ -506,38 +526,29 @@ class ConvertNote():
             return None
         return base_note + added_offsets
 
-    # def getStartNoteOffset(self, letter_note, octave=3, sharp_flat=0):
-    #     key = letter_note[0]
-    #     if (type(octave) == type(0)):
-    #         octave = str(octave)
-     
-    #     # if (type(key) == type(0)){
-    #     #     if (zeroOffset && key > -1 ){
-    #     #         key -=2
-    #     #     }
-    #     # }
-    #     if (sharp_flat == 0):
-    #         return self.midi_note[key+octave]
-
-    #     else:
-    #         step = None
-    #         if sharp_flat == -1:
-    #             step = '@'
-    #         else:
-    #             step = "#"
-    #         print('step', step)
-    #         if (step == '@'):
-    #             if(key == 'f' or key == 'c'):
-    #                 step = ''
-    #                 key = chr(ord(key)-1)  # decrement by one half step
-
-    #         if (step == '#'):
-    #             if (key == 'e' or key == 'b'):
-    #                 step = ''
-    #                 key = chr(ord(key)+1)  # increment by one half step
-
-    #         # // if(zeroOffset){
-    #         # //     key = String.fromCharCode(key.charCodeAt(0)-1)
-    #         # // }
-    #         print(self.midi_note[key+""+octave+step], 'midi_note')
-    #         return self.midi_note[key+""+octave+step]
+    def named_note_offset(self, note, offset=0, use_accidental = False):
+        name = None
+        octave = 3
+        accidental = 0
+        if len(note)==3:
+            [name, octave, accidental]= list(note)
+        if len(note) == 2:
+            [name,octave] = list(note)
+        start = self.midi_to_letter[self.start_note]
+        resulting_accidental = 0 
+        if accidental and use_accidental:
+            if accidental == '#':
+                resulting_accidental = .6 # sharp
+            if accidental == '@':
+                resulting_accidental = .4 # flat - todo change this.
+       
+        octave_out = abs(int(octave) - int(start[1]))*7 
+        if int(octave) >= int(start[1]):
+            # search positive
+            number = ord(name) - ord(start[0])
+            return  number + octave_out +offset +resulting_accidental
+        else:
+            # search negative.
+            number =  ord(start[0]) -ord(name) -1 # offset of -1
+            return number - octave_out + offset +resulting_accidental
+    
