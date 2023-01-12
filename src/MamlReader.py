@@ -11,6 +11,7 @@ from ConvertNote import ConvertNote
 import copy
 import re
 import threading
+from MidiHolder import MidiHolder
 from urllib.parse import parse_qs
 import math
 class MamlReader():
@@ -65,8 +66,9 @@ class MamlReader():
               #notes_to_notes(self, note_beats, tempo, sustain = 0 , octave = 0, chord = None, offset=[0],is_output_note_beat_obj = False):
                 melody_out = self.notes_to_notes(melody['notes'], self.header['tempo'],sustain, octave, None, offset, False)
                 self.melody_names[name]= melody_out
+
             elif melody.get('type') == "note_offsets":
-                
+                print('note_offsets hit!')
                 melody_out = self.offsets_to_notes(melody['notes'], self.header['tempo'],sustain, octave, None, offset, False)
                 self.melody_names[name]= melody_out 
             else:
@@ -153,10 +155,14 @@ class MamlReader():
         if melody.get('notes'): 
             #print(melody, 'mel')
             #self, note_beats, tempo, sustain = 0 , octave = 0, chord = None, offset=[0],is_output_note_beat_obj = False):
-            notes_to_notes =  self.offsets_to_notes(melody['notes'],header['tempo'],melody.get('sustain', 0),melody.get('octave', octave ), None, offset, get_notes_beats)
-            if not notes_to_notes:
+            
+            note_beats =  self.notes_to_notes(melody['notes'],header['tempo'],melody.get('sustain', 0),melody.get('octave', octave ), None, offset, False)
+            ## this gives offset instead of notes
+            #notes_to_notes =  self.offsets_to_notes(melody['notes'],header['tempo'],melody.get('sustain', 0),melody.get('octave', octave ), None, offset, get_notes_beats)
+            print("offset_to_notes_callxx!", note_beats)
+            if not note_beats:
                 raise Exception("notes_to_notes did not work for" + str_names)
-            return notes_to_notes
+            return note_beats
         else: 
             raise Exception("melody not found in melody_original:" +  str_names)
     def handle_songs(self):
@@ -168,7 +174,7 @@ class MamlReader():
             song_data['header'] = self.header
             song_data['ch']= song.get('channel', 1)
             song_data['commands'] = []
-            
+            song_data['name'] = song.get('name', "TRACK_"+str(song_data['ch']))
             if song.get('type') == "split_string":
                 song['song'] = [*song['song']]
             
@@ -186,7 +192,7 @@ class MamlReader():
                             rest_all = True 
                         if flags.get('offset'):
                             offset = flags.get('offset')
-                            note_output += self.add_offset_to_melody(flags.get('melody', None),self.header, offset)
+                            note_output += self.add_offset_to_melody(flags.get('melody', None),self.header, offset) 
                             #print('note_output', note_output, "output")
                             is_filled = True
                         if flags.get('notes'):
@@ -200,6 +206,7 @@ class MamlReader():
                                     is_filled = True
                             elif type(notes) == type("string"):
                                 note_output += self.replace_notes_beats( notes, flags.get('melody', None), {'notes'})
+                               
                                 is_filled = True
                             
                         if flags.get('beats'):
@@ -212,7 +219,7 @@ class MamlReader():
                                 note_output += self.replace_notes_beats( beats, flags.get('melody', None), {'beats'})
                                 is_filled = True
    
-                        if not is_filled:   
+                        if not is_filled: 
                             note_output += self.handle_multiply( flags['melody'], flags.get('multiply',1))
                         melody = flags.get('melody', None)
                     elif type(melody == type("string")):
@@ -223,7 +230,7 @@ class MamlReader():
                         finder = self.melody_names.get(melody)
                         if finder:
                             note_output += copy.deepcopy(finder)
-                
+                  
                     for note in note_output:
                         
                         if rest_all:
@@ -266,26 +273,55 @@ class MamlReader():
     
 
     def main(self):
-        
+        use_midi_file = False
+        if self.args.get('midi'):
+            use_midi_file = True
         yaml_path= self.args.get('input')
         loaded_yaml = None
         if yaml_path:
             loaded_yaml = self.show.use_file(yaml_path)
             self.load_maml(loaded_yaml)
             note_datas= self.handle_songs()
-            name = "IAC_DRIVER b1"
-            if self.args.get('driver'):
-                name = self.args.get('driver')
+            
+            port_name_defined = self.args.get('driver', None) #None "IAC_DRIVER b1"
             #output_port = mido.get_output_names
             #print('using', name, note_datas, 'note datas')
-            port = mido.open_output(name)
+            port = None
+            if port_name_defined:
+                port = mido.open_output(port_name_defined)
             i =  0
-            for song in note_datas:
-                #print(i, 'song')
-                thread = threading.Thread(target=self.show.thread_on, args=(port, song,))
-                thread.start()
-                i +=1 
-        #self.show.start()
+            song_count = len(note_datas)
+            self.show.midi = MidiHolder(song_count, self.header['tempo'] )
+            wait_to_complete = []
+         
+            if use_midi_file:
+                for song in note_datas:
+                    track = i
+                    print('made track', track)
+                    port_name_defined = "track_"+str(i) 
+                   
+                    self.show.midi.add_name( song.get('name', port_name_defined), i, 0)
+                    threader = threading.Thread(target=self.show.thread_on, args=(None, song,track))
+                    wait_to_complete.append(threader)
+                    threader.start()
+                    i +=1 
+                    for thread in wait_to_complete:
+                        thread.join()
+                print('saved to:',self.args.get('midi') )
+                self.show.midi.save(self.args.get('midi'))
+                wait_to_complete = []
+            if port_name_defined:
+                for song in note_datas:       
+                    threader = threading.Thread(target=self.show.thread_on, args=(port, song, None))
+                    threader.start()
+                    wait_to_complete.append(threader)
+
+            if use_midi_file and port_name_defined:
+                for thread in wait_to_complete:
+                        thread.join()
+
+                print('saved song at beginning to:',self.args.get('midi') )
+
 
     def handle_chord(self,note_beat, tempo= None, octave = 0,offset=0,is_output_note_beat_obj= False):
         if not tempo : 
@@ -468,7 +504,7 @@ class MamlReader():
         pass
     
     def calculate_offsets_note(self,note, current_note,octave):
-           
+            
         # [1,1,+1]
         
             if type(note) == type([]):
@@ -506,9 +542,8 @@ class MamlReader():
                 return note+current_note, (note+current_note)*octave
 
     def offsets_to_notes(self, note_offsets, tempo, sustain = 0 , octave = 0, chord = None, offset=[0],is_output_note_beat_obj = False):
+        print('hit offset_to_notes!!!')
         note_output = []
-        
-        convert = ConvertNote()
         if not tempo: 
             tempo = self.header['tempo']
         if not offset:
@@ -521,7 +556,9 @@ class MamlReader():
         current_note = -1*octave # this is so I can get it from note_beat
         
         for note_offset in note_offsets:
+            
             offset_calc = self.calculate_offsets_note(note_offset, current_note, octave)
+            
             if not offset_calc:
                 continue
             [note_beat, current] = offset_calc
@@ -541,8 +578,6 @@ class MamlReader():
 
     def notes_to_notes(self, note_beats, tempo, sustain = 0 , octave = 0, chord = None, offset=[0],is_output_note_beat_obj = False):
         note_output = []
-        convert = ConvertNote()
-        note_str = []
     
         if not tempo: 
             tempo = self.header['tempo']
@@ -565,7 +600,7 @@ class MamlReader():
                     note_beat_obj_in = self.handle_note_string(note_beat,tempo,octave,offset[i%len_offset],is_output_note_beat_obj)
                     note_beat_obj['beats'] += note_beat_obj_in['beats']
                     note_beat_obj['notes'] += note_beat_obj_in['notes']
-                elif type(note_beat) == type(0.0):
+                elif type(note_beat) == type(0.0) or type(note_beat) == type(0):
                     note_beat_obj_in = self.handle_note_string(str(note_beat),tempo,octave,offset[i%len_offset],is_output_note_beat_obj)
                     note_beat_obj['beats'] += note_beat_obj_in['beats']
                     note_beat_obj['notes'] += note_beat_obj_in['notes']
@@ -575,7 +610,7 @@ class MamlReader():
                     
                 elif type(note_beat) == type("string"):
                     note_output += self.handle_note_string(note_beat,tempo,octave,offset[i%len_offset],False)
-                elif type(note_beat) == type(0.0):
+                elif type(note_beat) == type(0.0) or type(note_beat) == type(0):
                     note_output += self.handle_note_string(str(note_beat),tempo,octave,offset[i%len_offset])
             i +=1 
        
@@ -674,13 +709,17 @@ class MamlReader():
         return note_output
 
     def argsToDict(self):
-        flags = {"input": False, 'driver': False}
+        flags = {"input": False, 'driver': False, 'midi': False}
         results = {}
         #print(sys.argv)
         for arg in sys.argv:
             if flags['input']:
                 flags['input'] = False
                 results['input'] = arg
+                continue
+            if flags['midi']:
+                flags['midi'] = False
+                results['midi'] = arg
                 continue
             if flags['driver']:
                
@@ -695,7 +734,9 @@ class MamlReader():
                 continue
             if arg =='--list-drivers' or arg == '-l':
                 mido.set_backend('mido.backends.rtmidi')
-                
+            if arg=='--output':
+                flags['midi'] = True
+                continue
                 #print( mido.get_output_names())
                 exit()
         ##print(results)
