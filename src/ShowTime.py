@@ -7,9 +7,11 @@ import fractions
 import copy
 import os
 import math
+
 rtmidi = mido.Backend('mido.backends.rtmidi')
 from time import sleep
 from ConvertNote import ConvertNote
+from MidiHolder import MidiHolder
 # datastamp unix epoch time millis
 # note number to be played 50, etc
 # channel it is to be played on.
@@ -41,10 +43,9 @@ class ShowTime():
         self.hold_index = 1 
         self.sustain_hold = {}
         self.convert = ConvertNote()
-        self.channel_times = {1: 0, 2: 0, 3: 0, 4: 0}
-        self.start_time = self.get_cur_time()
-
-        self.convert = ConvertNote()
+        self.midi = None
+        # self.channel_times = {1: 0, 2: 0, 3: 0, 4: 0}
+        # self.start_time = self.get_cur_time()
        
         ##print(start_time)
         # 7:29 -7:34, took about a minute to startup, but that was probably going through all the
@@ -74,10 +75,36 @@ class ShowTime():
             self.index +=1
         return
 
-    def play_note_wait(self,msg, time, port, ignore_logging = False, name="_"):
-        print('waiting', time)
+    def play_note_wait_midi(self,tempo, msg_in, time_sec, ignore_logging = False, name="_", channel_number= None):
         
-       
+        #dur_tick = int(self.midi.sec_to_ticks(time_sec,tempo))
+        if type(msg_in) == type([]):
+            i = 0
+            #print('midi', msg_in[2], dur_tick)
+            for msg in msg_in:
+                
+                #add_note(self,            track, note_midi, dur_sec, velocity = 64,is_chord = False ,channel = 1):
+                print(msg.note, 'msgnote')
+                self.midi.add_note(channel_number,msg.note,time_sec, is_chord=False, velocity = msg.velocity)
+                if not ignore_logging:
+                    print("midifile",name, 'note:',self.index, self.convert.midi_to_letter[msg.note])
+            #$sleep(time)
+                # if i == 2:
+                #     exit()
+                i+=1
+            return
+        else:
+            #add_note(self,track, note_midi, dur_sec, velocity = 64,is_chord = False ,channel = 1):
+            self.midi.add_note(channel_number,msg_in.note,time_sec, velocity = msg_in.velocity)
+            if(msg_in.type == "note_on"):
+                self.index +=1 
+            if not ignore_logging:
+                print("midifile-single",name, 'note:',self.index, self.convert.midi_to_letter[msg_in.note])
+            #sleep(time)
+           # Msg off goes here. I think it was 
+        return
+
+    def play_note_wait_live(self,msg, time, port, ignore_logging, name):
         if type(msg) == type([]):
             for message in msg:
                 port.send(message)
@@ -97,6 +124,14 @@ class ShowTime():
             if not ignore_logging:
                 print(name, 'note:',self.index, self.convert.midi_to_letter[msg.note], msg)
             port.send(msg)
+
+    def play_note_wait(self,tempo, msg, time, port, ignore_logging = False, name="_", track_midi=None):
+        
+        if track_midi is not None:
+            
+            self.play_note_wait_midi(tempo, msg, time, ignore_logging, name, track_midi)
+        if port is not None:
+            self.play_note_wait_live(msg, time, port, ignore_logging, name)
         return
 
     def calculate_note(self, note, is_broadcast, convert):
@@ -122,7 +157,7 @@ class ShowTime():
 
             if note.get("midi_note", None) == -1:
                 # a rest has appeared!
-                return [{"dur":note.get("dur", 0), "msg": mido.Message('note_on', note=0, channel=ch-1, velocity = 0 )  }]
+                return [{"dur":note.get("dur", 0), "msg": mido.Message('note_off', note=67, channel=ch-1, velocity = 0 )  }]
 
             if note.get("ts", 0):
                 raise Exception ( "ts for definite time not implemented yet! ")
@@ -144,7 +179,7 @@ class ShowTime():
                 if note_in % 1 :
                     note['half_steps'] = self.handle_decimal(note_in, halfstep_offset)
                     #print(note['half_steps'], 'halfsteps')
-                pass_note = convert.handle_key_type(note_in, note.get('half_steps', 0))%127
+                pass_note = self.convert.handle_key_type(note_in, note.get('half_steps', 0))%127
                 ##print(pass_note, 'pass_note, final note', note.get('half_steps', 0))
             else:
                 pass_note = note.get("midi_note", None)
@@ -160,16 +195,17 @@ class ShowTime():
                     self.sustain_hold[pass_note] = msg_off
                 if sustain == 2: # clear sustained items 
                     for _,v in self.sustain_hold.items():
-                        
-                        self.play_note_wait(v, 0,port,False, name)
-                        port.send(v)
+                        if port:
+                            print('sustainpeeps')
+                            self.play_note_wait(v, 0,port,False, name)
+                            port.send(v)
                     self.sustain_hold = {}
             return [{"dur": note.get("dur", 0), "msg": msg , "hold" : current_hold, "chord_group": chord_group, "sustain": sustain}]
             
           
       
                     
-    def thread_on(self, port, note_data, is_broadcast=True):
+    def thread_on(self, port, note_data, track_midi = None, is_broadcast=True,):
         convert = ConvertNote()
         header = note_data.get('header', {})
         start_key = header.get("start_key", None)
@@ -194,9 +230,12 @@ class ShowTime():
                     
                 if current_chord_group != chord_group:
                     if len(chord_buffer) > 0:
-                        self.play_note_wait(chord_buffer,chord_dur/1000,port,False, note.get('name'))
+                        self.play_note_wait( header['tempo'],chord_buffer,chord_dur/1000,port,False, note.get('name'),track_midi)
+
                         if not sustain or sustain == 0 or sustain == 2:
-                            self.play_note_wait(chord_buffer_off,0,port,False, note.get('name'))
+                            print(msg.note, 'offpeeps')
+                            self.play_note_wait( header['tempo'],chord_buffer_off,0,port,False, note.get('name'),track_midi)
+                            
                             chord_buffer_off = []
                         chord_buffer = []
                         chord_dur = None
@@ -212,7 +251,8 @@ class ShowTime():
                         msg_off.velocity = 0
                         chord_buffer_off.append(msg_off)
                 elif msg:
-                    self.play_note_wait(msg,dur/1000,port,False, note.get('name'))
+                    self.play_note_wait( header['tempo'],msg,dur/1000,port,False, note.get('name'),track_midi)
+                 
                 else:
                     raise Exception("whadya know, someting wong with mido player")
                 # if not chord_group and msg:
@@ -221,17 +261,16 @@ class ShowTime():
             # pump the chord_buffer if anything is left
         if len(chord_buffer) > 0:
             print('play from buffer')
-            self.play_note_wait(chord_buffer,dur/1000,port,False, note.get('name'))
+            self.play_note_wait(chord_buffer,dur/1000,port,False, note.get('name'),track_midi)
             if not sustain or sustain == 0 or sustain == 2 or sustain == 3:
-                self.play_note_wait(chord_buffer_off,0,port,False, note.get('name'))
+                self.play_note_wait(chord_buffer_off,0,port,False, note.get('name'),track_midi)
                 chord_buffer_off = [] 
             chord_buffer = []
-            
-            
+        #print(dir(track_midi), len(track_midi), 'tracks')    
+        #self.hold_midi.append_track(track_midi)    
 
     def handle_decimal(self, note_in, halfstep_offset = 0):
         minus = 1
-        print('halfstep-offsets', halfstep_offset)
         if note_in < 0: 
             minus = -1
         remaining = note_in % 1
