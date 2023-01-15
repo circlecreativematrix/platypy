@@ -23,7 +23,8 @@ class MamlReader():
         self.melody_original = {}
         self.songs = []
         self.prev_beat = "1.4"
-        self.show = ShowTime()
+        self.convert = ConvertNote()
+        self.show = ShowTime(self.convert)
         self.melody_types = { "note_beats", 'beat_and_string',"beat_and_named" ,"beat_and_notes"}
         self.flags = {'staccatto': 'stac' , 'flags': 'fl', 'offset': 'off', 'multiply': 'mu', 'rest': 'rest',
         'beats': 'beats', 'notes': 'notes'}
@@ -33,6 +34,8 @@ class MamlReader():
        
         try:
             self.header = loaded_yaml['header']
+            self.convert.set_key_type(self.header['key_type'])
+            self.convert.set_start_note(self.header['start_key'])
         except: 
             raise Exception("Check a validator to make sure your yaml is valid and has header, melody, songs")
         self.melodies = loaded_yaml['melody']
@@ -404,7 +407,7 @@ class MamlReader():
         if not tempo:
             tempo = self.header['tempo']
         note_output = []
-        beat = round(float(noter['beat']-1.0)*2.0+1.0, 4)
+        beat = round(float(float(noter['beat'])-1.0)*2.0+1.0, 4)
         if is_output_note_beat_obj:
             note_beat_obj = {'notes': [], 'beats': []}
             
@@ -622,7 +625,7 @@ class MamlReader():
 
     def named_beats_to_notes(self, named_notes, beats, tempo, sustain = 0 , octave = None, chord = None):
         note_output = []
-        convert = ConvertNote()
+        #convert = ConvertNote()
         if not tempo: 
             tempo = self.header['tempo']
         if chord and type(chord) == type(4):
@@ -632,21 +635,22 @@ class MamlReader():
     
         
         for note in named_notes:
+            print('named,notes',  self.convert.midi_note[note])
             if octave: 
                 if len(note) == 2:
-                    note = note[0] + str(int(note[-1])+octave)
+                     note = note[0] + str(int(note[1])+octave)
                 elif len(note) == 3:
                     note = note[0] + str(int(note[1])+octave) + note[2]
             if chord:
                   note_output.append({
-            "midi_note" : convert.midi_note[note],
+            "midi_note" : self.convert.midi_note[note],
             **self.show.convert_beat_to_dur_single(beats[i%len(beats)], tempo),
             "chord": chord[i%len(chord)] ,
             "sustain": sustain }
             )
             else:
                 note_output.append( {
-            "midi_note" : convert.midi_note[note],
+            "midi_note" : self.convert.midi_note[note],
             "sustain": sustain,
             **self.show.convert_beat_to_dur_single(beats[i%len(beats)], tempo),
             

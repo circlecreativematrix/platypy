@@ -35,14 +35,15 @@ note_data = {"header": {"tempo": 120,  "halfstep_offset": 5,
                            "midi_note": 24, "ch": 0, "hold": 0},
                           {"ts": 0, "dur": 250, "midi_note": 35, "ch": 0, "hold": 0}]}
 class ShowTime():
-    def __init__(self):
+    def __init__(self, convert):
         self.start_buffer = []
         self.i = 0
         self.index = 0
         self.hold_off_notes = []
         self.hold_index = 1 
         self.sustain_hold = {}
-        self.convert = ConvertNote()
+        self.convert = convert
+    
         self.midi = None
         # self.channel_times = {1: 0, 2: 0, 3: 0, 4: 0}
         # self.start_time = self.get_cur_time()
