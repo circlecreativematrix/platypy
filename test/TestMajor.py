@@ -9,7 +9,7 @@ from ConvertNote import ConvertNote
 
 from ShowTime import ShowTime
 from ConvertNote import ConvertNote
-output_port = mido.get_output_names()[1]
+output_port = "IAC_DRIVER b1" or mido.get_output_names()[1]
 port = mido.open_output(output_port)
 class TestMajor(unittest.TestCase):
     def setUp(self):
@@ -57,12 +57,12 @@ class TestMechanics(unittest.TestCase):
         melody_out = self.maml.notes_to_notes(notes, 120,0,0, None, [0])
         note_data = {'header': self.maml.header, 'commands': melody_out}
         broadcast = False
-        show = ShowTime()
-        result=show.thread_on(port, note_data, broadcast)
+        show = ShowTime(self.convert)
+        result=show.thread_on(port, note_data, None, broadcast)
         
         j= 0
         for i in range(0, len(result), 2):
-            if(result[i].velocity > 0 ):
+            if(result[i]['msg'].velocity > 0 ):
                 #print(self.convert.midi_to_letter[result[i].note], answers[j])
                 self.assertEqual(self.convert.midi_to_letter[result[i].note], answers[j])
                 j +=1
@@ -73,11 +73,11 @@ class TestMechanics(unittest.TestCase):
         melody_out = self.maml.notes_to_notes(notes, 120,0,0, None, [0])
         note_data = {'header': self.maml.header, 'commands': melody_out}
         broadcast = False
-        show = ShowTime()
-        result=show.thread_on(port, note_data, broadcast)
+        show = ShowTime(self.convert)
+        result=show.thread_on(port, note_data, None, broadcast)
         j= 0
         for i in range(0, len(result), 2):
-            if(result[i].velocity > 0 ):
+            if(result[i]['msg'].velocity > 0 ):
                 self.assertEqual(self.convert.midi_to_letter[result[i].note], answers[j])
                 j +=1
     
@@ -87,11 +87,11 @@ class TestMechanics(unittest.TestCase):
         melody_out = self.maml.notes_to_notes(notes, 120,0,0, None, [0])
         note_data = {'header': self.maml.header, 'commands': melody_out}
         broadcast = False
-        show = ShowTime()
-        result=show.thread_on(port, note_data, broadcast)
+        show = ShowTime(self.convert)
+        result=show.thread_on(port, note_data, None, broadcast)
         j= 0
         for i in range(0, len(result), 2):
-            if(result[i].velocity > 0 ):
+            if(result[i]['msg'].velocity  > 0 ):
                 #print(self.convert.midi_to_letter[result[i].note], answers[j])
                 self.assertEqual(self.convert.midi_to_letter[result[i].note], answers[j])
                 j +=1
@@ -102,12 +102,14 @@ class TestMechanics(unittest.TestCase):
         melody_out = self.maml.notes_to_notes(notes, 120,0,0, None, [0])
         note_data = {'header': self.maml.header, 'commands': melody_out}
         broadcast = False
-        show = ShowTime()
-        result=show.thread_on(port, note_data, broadcast)
+        show = ShowTime(self.convert)
+        #thread_on(self, port, note_data, track_midi = None, is_broadcast=True,)
+        result=show.thread_on(port, note_data,None, broadcast)
         j= 0
         res = []
         for i in range(0, len(result), 2):
-            if(result[i].velocity > 0 ):
+            print(result[i], "result i ")
+            if(result[i]['msg'].velocity  > 0 ):
                 res.append(self.convert.midi_to_letter[result[i].note])
                 self.assertEqual(self.convert.midi_to_letter[result[i].note], answers[j])
                 j +=1
@@ -120,12 +122,12 @@ class TestMechanics(unittest.TestCase):
         melody_out = self.maml.notes_to_notes(notes, 120,0,0, None, [0])
         note_data = {'header': self.maml.header, 'commands': melody_out}
         broadcast = False
-        show = ShowTime()
-        result=show.thread_on(port, note_data, broadcast)
+        show = ShowTime(self.convert)
+        result=show.thread_on(port, note_data, None, broadcast)
         j= 0
         results= []
         for i in range(0, len(result), 2):
-            if(result[i].velocity > 0 ):
+            if(result[i]['msg'].velocity > 0 ):
                 results.append(self.convert.midi_to_letter[result[i].note])
                 self.assertEqual(self.convert.midi_to_letter[result[i].note], answers[j])
                 j +=1
@@ -133,28 +135,28 @@ class TestMechanics(unittest.TestCase):
 
 
     def test_handle_decimal_sharp(self):
-        show = ShowTime()
+        show = ShowTime(self.convert)
         note_in = 1.6
         halfsteps = show.handle_decimal(note_in, halfstep_offset = 5)
         self.assertEqual(halfsteps, 1)
     
 
     def test_handle_decimal_flat(self):
-        show = ShowTime()
+        show = ShowTime(self.convert)
         note_in = 1.4
         halfsteps = show.handle_decimal(note_in, halfstep_offset = 5)
         self.assertEqual(halfsteps, -1)
 
 
     def test_handle_decimal_sharp_negative(self):
-        show = ShowTime()
+        show = ShowTime(self.convert)
         note_in = -1.6
         halfsteps = show.handle_decimal(note_in, halfstep_offset = 5)
         self.assertEqual(halfsteps, 1)
     
 
     def test_handle_decimal_flat_negative(self):
-        show = ShowTime()
+        show = ShowTime(self.convert)
         note_in = -1.4
         halfsteps = show.handle_decimal(note_in, halfstep_offset = 5)
         self.assertEqual(halfsteps, -1)
@@ -165,12 +167,12 @@ class TestMechanics(unittest.TestCase):
         melody_out = self.maml.notes_to_notes(notes, 120,0,0, None, [0])
         note_data = {'header': self.maml.header, 'commands': melody_out}
         broadcast = False
-        show = ShowTime()
-        result=show.thread_on(port, note_data, broadcast)
+        show = ShowTime(self.convert)
+        result=show.thread_on(port, note_data,None, broadcast)
         j= 0
         results= []
         for i in range(0, len(result), 2):
-            if(result[i].velocity > 0 ):
+            if(result[i]['msg'].velocity > 0 ):
                 results.append(self.convert.midi_to_letter[result[i].note])
                 self.assertEqual(self.convert.midi_to_letter[result[i].note], answers[j])
                 j +=1
@@ -221,6 +223,8 @@ class TestUnits(unittest.TestCase):
         self.assertEqual(note_beats['notes'], [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 0.0, 1.0])
         self.assertEqual(note_beats['beats'], ['1.2', '1.2', '1.2', '1.2', '1.2', '1.2', '1.2', '1.2', '1.2', '1.2', '1.2', '1.2', '1.2', '1.2', '1.2', '1.2', '1.2', '1.2'])
 class TestNegatives (unittest.TestCase):
+    def setUp(self):
+        self.convert = ConvertNote()
     def test_major_negatives(self):
         note_data = {"header": {"tempo": 120, "signature": [4, 4],
                                 "name": "test_obviously", "key": ["c4$", "major"]},
@@ -245,9 +249,9 @@ class TestNegatives (unittest.TestCase):
 
                                    
         #convert = ConvertNote()
-        show = ShowTime()
+        show = ShowTime(self.convert)
         
-        result=show.thread_on(port, note_data)
+        result=show.thread_on(port, note_data, None, True)
         self.assertEqual(len(result) > 0,True )
  
 

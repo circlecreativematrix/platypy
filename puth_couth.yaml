@@ -12,7 +12,7 @@ melody:
       puth: day_1
       type: note_beats
       offset: [0]
-      chords: [3,3,3]
+      chord: [3,3,3]
       sustain: 0
       notes: ["0:1.4:c=3","1:1.8:c=3","2:1.4:c=3"]
 
@@ -55,20 +55,20 @@ songs:
 
     - channel: 1
       name: piano.1
-      song: [ {"off": [0] , mel: [piano.start,piano.start,piano.start]},
+      song: [ piano.start
                ] 
-    - channel: 1
-      name: piano.start.bottom
-      song: [ {"off": [0] , mel: [piano.start.bottom]},
-               ] 
-    - channel: 2
-      name: guitar.1
-      song: [ {"off": [0] , mel: [guitar.down, guitar.down]},
-               ] 
-    - channel: 3
-      name: drums.push
-      song: [drums.push,drums.push
-               ] 
+    # - channel: 1
+    #   name: piano.start.bottom
+    #   song: [ {"off": [0] , mel: [piano.start.bottom]},
+    #            ] 
+    # - channel: 2
+    #   name: guitar.1
+    #   song: [ {"off": [0] , mel: [guitar.down, guitar.down]},
+    #            ] 
+    # - channel: 3
+    #   name: drums.push
+    #   song: [drums.push,drums.push
+    #            ] 
   
     # - channel: 4
     #   name: guitar.wahwah

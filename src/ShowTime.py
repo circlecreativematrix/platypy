@@ -44,13 +44,8 @@ class ShowTime():
         self.sustain_hold = {}
         self.convert = convert
     
-        self.midi = None
-        # self.channel_times = {1: 0, 2: 0, 3: 0, 4: 0}
-        # self.start_time = self.get_cur_time()
-       
-        ##print(start_time)
-        # 7:29 -7:34, took about a minute to startup, but that was probably going through all the
-        # assuming only 5 channels
+        self.midi = None #definied in MamlReader main, right before thread call
+    
         
     def get_cur_time(self):
         dt = datetime.now().utcnow().timestamp()
@@ -121,7 +116,6 @@ class ShowTime():
             sleep(time)
             #msg_off = copy.deepcopy(msg)
             msg.velocity = 0
-            print('velocity is 0')
             if not ignore_logging:
                 print(name, 'note:',self.index, self.convert.midi_to_letter[msg.note], msg)
             port.send(msg)
@@ -162,9 +156,7 @@ class ShowTime():
 
             if note.get("ts", 0):
                 raise Exception ( "ts for definite time not implemented yet! ")
-            #     # place it start_time + ts ms  directly there,
-            #     wait = (self.start_time + note["ts"])
-            # not going to work because not keeping track of current time, and not checking any of these notes are valid. Future notes may not get played :(
+            
             if command and command == "sys_call":
                 #print('called', command)
                 call = note.get('value', None)
@@ -207,22 +199,23 @@ class ShowTime():
       
                     
     def thread_on(self, port, note_data, track_midi = None, is_broadcast=True,):
-        convert = ConvertNote()
         header = note_data.get('header', {})
         start_key = header.get("start_key", None)
         key_type = header.get("key_type", None)
         if start_key:
             self.convert.set_start_note(start_key)
         if key_type:
-            convert.set_key_type(key_type)
+            self.convert.set_key_type(key_type)
     
         current_chord_group = None
         chord_dur = None
         chord_buffer = []
         chord_buffer_off = []
+        return_notes = []
         for i in range(0, len(note_data['commands'])):
             note = note_data['commands'][i]
-            note_results = self.calculate_note(note, is_broadcast, convert)
+            note_results = self.calculate_note(note, is_broadcast, self.convert)
+            return_notes += note_results
             for item in note_results:
                 chord_group = item.get("chord_group", None)
                 msg = item.get("msg")
@@ -267,8 +260,7 @@ class ShowTime():
                 self.play_note_wait(chord_buffer_off,0,port,False, note.get('name'),track_midi)
                 chord_buffer_off = [] 
             chord_buffer = []
-        #print(dir(track_midi), len(track_midi), 'tracks')    
-        #self.hold_midi.append_track(track_midi)    
+        return return_notes
 
     def handle_decimal(self, note_in, halfstep_offset = 0):
         minus = 1
