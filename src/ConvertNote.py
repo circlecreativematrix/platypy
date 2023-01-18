@@ -485,9 +485,22 @@ class ConvertNote():
                 5: 2*4+1,
                 6: 2*4+1*2
             }
+
         }
+    
         self.start_note = self.midi_note["c4"]  # HARDCODED
         self.key_type = self.types["natural_minor"]
+
+    # starts at 1 , ends at 4 
+    def chord_format(self, root_note, chord_index):
+        chord_format = [
+            [root_note , root_note+ 2 , root_note+ 4 ],
+            [root_note, root_note+ 3, root_note+5 ],
+            [root_note -1 , root_note+1 , root_note+4 ],
+            [root_note -3 , root_note, root_note + 4 ] ,
+            [root_note -7 , root_note-3, root_note ],
+            ] 
+        return chord_format[chord_index -1]
     def set_start_note(self, note):
         self.start_note = self.midi_note[note]
     def set_key_type (self, type_in):

@@ -7,6 +7,7 @@ import fractions
 import copy
 import os
 import math
+import uuid
 
 rtmidi = mido.Backend('mido.backends.rtmidi')
 from time import sleep
@@ -121,7 +122,7 @@ class ShowTime():
             port.send(msg)
 
     def play_note_wait(self,tempo, msg, time, port, ignore_logging = False, name="_", track_midi=None):
-        
+        print(type(port), "port_type")
         if track_midi is not None:
             
             self.play_note_wait_midi(tempo, msg, time, ignore_logging, name, track_midi)
@@ -135,6 +136,7 @@ class ShowTime():
             note_to_key = header.get("note_to_key", None)
             halfstep_offset = header.get('halfstep_offset', None)
             pass_note = None
+            print(type(note), note, 'noterr')
             name = note.get('name', None)
             beat = note.get('beat', None)
             named = note.get('named', None)
@@ -190,7 +192,10 @@ class ShowTime():
                     for _,v in self.sustain_hold.items():
                         if port:
                             print('sustainpeeps')
-                            self.play_note_wait(v, 0,port,False, name)
+                            #self,tempo, msg, time, port, ignore_logging = False, name="_", track_midi=None):
+                            self.play_note_wait(header['tempo'],v, 0,port,False, name, None)
+                            #    self.play_note_wait( header['tempo'],chord_buffer,chord_dur/1000,port,False, note.get('name'),track_midi)
+
                             port.send(v)
                     self.sustain_hold = {}
             return [{"dur": note.get("dur", 0), "msg": msg , "hold" : current_hold, "chord_group": chord_group, "sustain": sustain}]
@@ -199,6 +204,7 @@ class ShowTime():
       
                     
     def thread_on(self, port, note_data, track_midi = None, is_broadcast=True,):
+        
         header = note_data.get('header', {})
         start_key = header.get("start_key", None)
         key_type = header.get("key_type", None)
@@ -224,10 +230,13 @@ class ShowTime():
                     
                 if current_chord_group != chord_group:
                     if len(chord_buffer) > 0:
+                        
+                        # play_note_wait(self,tempo,          msg,            time,       port, ignore_logging = False, name="_", track_midi=None):
                         self.play_note_wait( header['tempo'],chord_buffer,chord_dur/1000,port,False, note.get('name'),track_midi)
 
                         if not sustain or sustain == 0 or sustain == 2:
-                            print(msg.note, 'offpeeps')
+                           
+                            #print(msg.note, 'offpeeps')
                             self.play_note_wait( header['tempo'],chord_buffer_off,0,port,False, note.get('name'),track_midi)
                             
                             chord_buffer_off = []
@@ -245,6 +254,7 @@ class ShowTime():
                         msg_off.velocity = 0
                         chord_buffer_off.append(msg_off)
                 elif msg:
+                    print('portyy', port) 
                     self.play_note_wait( header['tempo'],msg,dur/1000,port,False, note.get('name'),track_midi)
                  
                 else:
@@ -255,9 +265,9 @@ class ShowTime():
             # pump the chord_buffer if anything is left
         if len(chord_buffer) > 0:
             print('play from buffer')
-            self.play_note_wait(chord_buffer,dur/1000,port,False, note.get('name'),track_midi)
+            self.play_note_wait(header['tempo'],chord_buffer,dur/1000,port,False, note.get('name'),track_midi)
             if not sustain or sustain == 0 or sustain == 2 or sustain == 3:
-                self.play_note_wait(chord_buffer_off,0,port,False, note.get('name'),track_midi)
+                self.play_note_wait(header['tempo'],chord_buffer_off,0,port,False, note.get('name'),track_midi)
                 chord_buffer_off = [] 
             chord_buffer = []
         return return_notes
@@ -343,23 +353,29 @@ class ShowTime():
         return {"header": {"tempo": tempo, "start_key":"d4", "key_type": 'harmonic_minor'},
                             "name": "", "commands": [*list_notes]}
 
-    def chord_maker(self, item, hold = 1):
+    def chord_maker(self, item, hold = None):
+        chord = item.get('chord', None)
+        if chord == None:
+            print('not_chord')
+            return [item]
         root = item.get('note', None)
-        if not root: 
-            return []
+   
+
+        chord = int(chord)
+        if root == None:
+            print('not_root')
+            return [item]
         result_data = []
         type = {}
-        type[1] = [root , root+ 2 , root+ 4 ]
-        type[2] = [root, root+ 3, root+5 ]
-        type[3] = [root -1 , root+1 , root+4 ]
-        type[4] = [root -3 , root, root + 4 ] 
-        type[5] = [root -7 , root-3, root ,root-3,root, root-3 ] 
-        for i in range(0,len(type[int(item['chord'])])):
-            inner_note ={
-                "note": type[int(item['chord'])][i],
-                "dur" : item['dur']
-            }
-            if(hold or item["hold"]):
+        chord_group = str(uuid.uuid4())
+        chord_notes = self.convert.chord_format(root,chord )
+       
+        for i in range(0,len(chord_notes)):
+            inner_note = copy.deepcopy(item)
+            inner_note['note']= float(chord_notes[i])
+            inner_note['chord_group'] = chord_group
+            ## deprecated hold, todo :remove this
+            if hold or item.get("hold"):
                 inner_note['hold'] = self.hold_index
             result_data.append(inner_note)
         self.hold_index +=1 
@@ -369,7 +385,7 @@ class ShowTime():
     def add_read_chords(self, list_data, hold = 1):
         results = []
         for item in list_data:
-            if item.get('chord', '') != '' and item.get('note', None):
+            if item.get('chord', None) and item.get('note', None):
                 # get data for chord maker 
                 results += self.chord_maker(item, hold)
             else:
