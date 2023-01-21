@@ -122,7 +122,6 @@ class ShowTime():
             port.send(msg)
 
     def play_note_wait(self,tempo, msg, time, port, ignore_logging = False, name="_", track_midi=None):
-        print(type(port), "port_type")
         if track_midi is not None:
             
             self.play_note_wait_midi(tempo, msg, time, ignore_logging, name, track_midi)

@@ -27,7 +27,7 @@ class MamlReader():
         self.show = ShowTime(self.convert)
         self.melody_types = { "note_beats", 'beat_and_string',"beat_and_named" ,"beat_and_notes"}
         self.flags = {'staccatto': 'stac' , 'flags': 'fl', 'offset': 'off', 'multiply': 'mu', 'rest': 'rest',
-        'beats': 'beats', 'notes': 'notes', 'chord': 'chord'}
+        'beats': 'beats', 'notes': 'notes', 'chord': 'chord', 'up': 'up'}
         #self.main()
 
     def load_maml(self, loaded_yaml):
@@ -387,6 +387,8 @@ class MamlReader():
             result[self.flags['offset']] = int(flags[self.flags['offset']][0]) # zero index of list because its pulling off of url-params-parse
         if flags.get(self.flags['chord'], None) or flags.get("chord",None) :
             result[self.flags['chord']] = int(flags[self.flags['chord']][0])
+        if flags.get(self.flags['up'], None) or flags.get("up",None) :
+            result[self.flags['up']] = int(flags[self.flags['up']][0])
                    
         return result
 
@@ -447,18 +449,27 @@ class MamlReader():
        
         return note_output
 
-    def add_note(self, noter,tempo = None, octave = 0, offset = 0,half_steps= 0 , chord_group = None, is_output_note_beat_obj= False):
+    def add_note(self, noter,tempo = None, octave = 0, offset = 0 , chord_group = None, is_output_note_beat_obj= False):
         if not tempo : 
            tempo =  self.header['tempo']
-        if noter.get('flags',{}).get('chord', None): 
-            chord_results = self.show.chord_maker({'note': noter['note'], 'beat': noter['beat'], 'chord':noter['flags'].get('chord', None) })
-            print(noter, 'notecall', int(noter['note']))
+     
+        up = noter.get('flags',{}).get('up', None) 
+        chord = noter.get('flags',{}).get('chord', None)
+        if chord or up :
+            chord_results = []
+            if chord:
+                chord_results = self.show.chord_maker({'note': noter['note'], 'beat': noter['beat'], 'chord':chord})
+            if up: 
+                chord_results = self.show.chord_maker({'note': noter['note'], 'beat': noter['beat'], 'chord': up })
+            
             result_notes_call = []
             for i in range (0,len(chord_results)):
                 noter = { 'note': chord_results[i]['note']+7*octave+offset, 'beat': chord_results[i]['beat'], 'flags': {}}
-
-                result_notes_call += self.add_note(noter,tempo, 0, 0, half_steps, chord_results[i]['chord_group'], is_output_note_beat_obj)
-            
+                if up:
+                    result_notes_call += self.add_note(noter,tempo, 0, 0, None, is_output_note_beat_obj)
+                elif chord:
+                    result_notes_call += self.add_note(noter,tempo, 0, 0, chord_results[i]['chord_group'], is_output_note_beat_obj)
+            print(result_notes_call, "stufff!")
             return result_notes_call
         if is_output_note_beat_obj:
             note_beat_obj = {'notes': [], 'beats': []}
@@ -492,11 +503,11 @@ class MamlReader():
         note_beats = re.split('\s+', notes)
         for note_beat in note_beats:
             noter  = self.note_beat_split(note_beat)
-            chord = noter['flags'].get("chord", None)
+           
             if not noter:
                 continue
-            flags = noter.get('flags', None) 
-           
+            flags = noter.get('flags', {}) 
+            #chord = flags.get("chord", None)
             if is_output_note_beat_obj:
                 
                 if flags and flags.get(self.flags['staccatto'],None):
@@ -523,10 +534,10 @@ class MamlReader():
                 #     # chord_index= flags.get(self.flags['chord'],0)
                 #     note_output = self.show.chord_maker(noter, None)
                 if flags and flags.get(self.flags['staccatto'],None):
-                    note_output += self.handle_staccatto(noter,None, octave, offset,False)
+                    note_output += self.handle_staccatto(noter,None, octave, offset,None,False)
                     
                 else: 
-                    
+                    #self, noter,tempo = None, octave = 0, offset = 0,half_steps= 0 , chord_group = None, is_output_note_beat_obj= False):
                     note_output += self.add_note(noter,None, octave,offset,None, False)
         
         if is_output_note_beat_obj:
