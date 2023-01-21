@@ -8,12 +8,39 @@ from ConvertNote import ConvertNote
 class Recorder: 
     def __init__(self):
         self.data= []
+        self.use_accidental = True # if an accidental is hit, then ignore
+        self.current_beat = "1.8" 
         self.path = "./recorded.json"
+        self.header =   {'start_key': "c6",
+            'key_type': "major",
+            'halfstep_offset': 5,
+            'tempo': 120}
+        self.convert = ConvertNote()
+        self.convert.set_start_note(self.header['start_key'])
+        self.convert.set_key_type(self.header['key_type'])
+        self.note_to_beat = [[self.set_note_negative,'-'], 
+                            [self.set_note_beat,"1.16"],
+                            [self.set_note_beat,"1.8"], 
+                            [self.set_note_beat,"1.4"],
+                            [self.set_note_beat,"1.2"],
+                            [self.set_note_beat,"1.1"]]
+        self.offset = 94+25
         signal.signal(signal.SIGINT, self.handler)
+    def set_note_negative(self, neg):
+        print('current_beat', self.current_beat, type(self.current_beat))
+        print('set negative')
+        if self.current_beat[0] == "-":
+            return
+        self.current_beat = neg+self.current_beat  
+    def set_note_beat(self, beat_str):
+        print('set beat', beat_str)
+        self.current_beat = beat_str
+
     def handler(self,one,two ):
         print('hit handler', self.path, 'path')
         self.write_file(self.path, json.dumps({'rec':self.data}))
-        return
+        exit()
+        
     def write_file(self,path, data):
         f = open(path, "w+")
         f.write(data)
@@ -25,54 +52,42 @@ class Recorder:
         notes_in_play = []
         note_times = {}
         chord_mode = False
-        with mido.open_input(name) as inport:
-            for msg in inport:
-                print(msg)
-                end_time = time.time()
-                try:
-                    
-                    if(hasattr(msg, 'note')):
-                        if msg.velocity == 0:
-                           
-                            if len(notes_in_play) >= 2: 
-                                chord_mode = True
-                            else:
-                                chord_mode = False
-
-                            if chord_mode: 
-                                print('chord_mode')
-                                chord_out = []
-                                for note in notes_in_play:
-                                    item = note_times[note]
-                                    item['ts'] = end_time - start_time
-                                    item['dur'] = item['ts'] - item['msec']
-                                    item['is_chord'] = 1
-                                    chord_out.append( item )
-                                self.data.append(chord_out)
-                            else:
-                                item = note_times[msg.note]
-                                item['ts'] = end_time - start_time
-                                item['dur'] = (item['ts'] - item['msec'])
-                                
-                                item['is_chord'] = 0
-                                self.data.append( item)
-                            notes_in_play.remove(msg.note)
-                            print(notes_in_play)
-                        else:
-                            notes_in_play.append(msg.note)
-                            print(notes_in_play)
-                            note_times[msg.note] = {'note':msg.note, 'msec': end_time -start_time , 'ch':msg.channel, 'vol': msg.velocity}
-                            if len(notes_in_play) >= 2: 
-                                 chord_mode = True 
-                            else:
-                                chord_mode = False
-                            
-                       
-                    print('hi')
-                except KeyboardInterrupt:
-                    print('keyboard interrupt')
+        
+        try:
+            with mido.open_input(name) as inport:
+                for msg in inport:
+                    if not hasattr(msg, 'note'):
+                        continue
+                    print(msg)
+                    if self.handle_current_beat(msg):
+                        continue
+                    if msg.type == 'note_off':
+                        continue
+                    [note, letter] = self.convert_midi_to_offset(msg.note)
+                    self.data.append({'note':note, 'midi_note': msg.note, 
+                    'start_note':self.convert.midi_to_letter[self.convert.start_note], 
+                    'letter': letter, 
+                    'beat': self.current_beat, 
+                    'ch':msg.channel, 
+                    'vol': msg.velocity})
                 
-
+        except KeyboardInterrupt:
+            print('keyboard interrupt')
+                
+    def handle_current_beat(self, msg): 
+        if not hasattr(msg, 'note'):
+            return "PASS_ON_THIS_NOTE"
+        find_note = abs(self.offset-msg.note)
+        if len(self.note_to_beat) >find_note:
+            print('made it handled', len(self.note_to_beat))
+            call = self.note_to_beat[find_note]
+            call[0](call[1])
+            return "PASS_ON_THIS_NOTE"
+        return None
+    def convert_midi_to_offset(self, midi_note):
+        in_letter = self.convert.midi_to_letter[midi_note]
+        return [self.convert.named_note_offset(in_letter,0, self.use_accidental),in_letter]
+        
 class RecordHandler:
     def __init__(self):
         self.input_path = "./recorded.json" 
@@ -194,10 +209,11 @@ if __name__ == '__main__':
     if len(sys.argv) == 2:
         if sys.argv[1] == "-r":
             record = Recorder()
-            record.main('Portable Grand')  
+            record.main()  
         if sys.argv[1] == "-p":
-            handler = RecordHandler()
-            handler.handle_recording(handler.input_path) 
+            pass
+            # handler = RecordHandler()
+            # handler.handle_recording(handler.input_path) 
     else:
         handler = RecordHandler()
         handler.handle_recording(handler.input_path)
