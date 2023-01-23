@@ -485,9 +485,20 @@ class ConvertNote():
                 5: 2*4+1,
                 6: 2*4+1*2
             }
+
         }
+    
         self.start_note = self.midi_note["c4"]  # HARDCODED
         self.key_type = self.types["natural_minor"]
+
+    # starts at 1 , ends at 4 
+    def chord_format(self, root_note, chord_index):
+        chord_format = {
+           1: [root_note , root_note+ 2 , root_note+ 4 ],
+           2: [root_note, root_note+ 3, root_note+5 ],
+           3: [root_note -1 , root_note+1 , root_note+4 ]
+        }
+        return chord_format[chord_index]
     def set_start_note(self, note):
         self.start_note = self.midi_note[note]
     def set_key_type (self, type_in):
@@ -526,29 +537,49 @@ class ConvertNote():
             return None
         return base_note + added_offsets
 
-    def named_note_offset(self, note, offset=0, use_accidental = False):
+    def named_note_offset(self, note, offset=0, keep_accidentals = True):
         name = None
         octave = 3
-        accidental = 0
+        accidental = None
+        
         if len(note)==3:
             [name, octave, accidental]= list(note)
+            if accidental != "@" and accidental !="#":
+                octave = str(octave)+ str(accidental)
+                accidental = None
         if len(note) == 2:
             [name,octave] = list(note)
+        if len(note) == 4:
+            name = note[0]
+            octave = str(note[1])+str(note[2])
+            accidental = note[3]
         start = self.midi_to_letter[self.start_note]
+        print(start, 'start', note, 'note', name, 'name',list(note), 'listnote',octave, 'octave')
         resulting_accidental = 0 
-        if accidental and use_accidental:
+        if accidental and keep_accidentals:
             if accidental == '#':
                 resulting_accidental = .6 # sharp
             if accidental == '@':
                 resulting_accidental = .4 # flat - todo change this.
        
-        octave_out = abs(int(octave) - int(start[1]))*7 
+        octave_out =( int(octave) - int(start[1]))*7       
         if int(octave) >= int(start[1]):
-            # search positive
+            print( 'search positive')
             number = ord(name) - ord(start[0])
+            if ord(name) < ord(start[0]):
+                print('name, less than')
+                number = (ord(name) - ord(start[0])) +7
+
+            print('total:',number + octave_out + offset +resulting_accidental, number , octave_out , offset ,resulting_accidental)
             return  number + octave_out +offset +resulting_accidental
         else:
-            # search negative.
-            number =  ord(start[0]) -ord(name) -1 # offset of -1
-            return number - octave_out + offset +resulting_accidental
+            print( 'search negative.')
+            number = abs(ord(start[0])- ord(name))  # offset of -1
+            if ord(name) < ord(start[0]):
+                number = (ord(name) - ord(start[0])) +7
+            
+            #number = ord(name) - ord(start[0]) 
+           
+            print('total:',number + octave_out + offset +resulting_accidental , number , octave_out , offset ,resulting_accidental)
+            return number + octave_out + offset +resulting_accidental 
     

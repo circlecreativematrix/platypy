@@ -2,77 +2,208 @@ import mido
 import signal
 import sys
 import json
-import yaml
+from ruamel import yaml
 import time
 from ConvertNote import ConvertNote
+from ShowTime import ShowTime
 class Recorder: 
     def __init__(self):
         self.data= []
-        self.path = "./recorded.json"
+        self.timed_data = []
+        self.use_note_beats = True
+        self.use_accidental = True # if an accidental is hit, then ignore
+        self.current_beat = "1.8" 
+        self.path = "./recorded.yaml"
+        self.header =   {'start_key': "c6",
+            'key_type': "major",
+            'halfstep_offset': 5,
+            'tempo': 120}
+       
+        self.convert = ConvertNote()
+        self.show = ShowTime(self.convert)
+        self.convert.set_start_note(self.header['start_key'])
+        self.convert.set_key_type(self.header['key_type'])
+        self.note_to_beat = [[self.set_note_negative,'-'], 
+                            [self.set_note_beat,"1.16"],
+                            [self.set_note_beat,"1.8"], 
+                            [self.set_note_beat,"1.4"],
+                            [self.set_note_beat,"1.2"],
+                            [self.set_note_beat,"1.1"]]
+        self.offset = 94+25
         signal.signal(signal.SIGINT, self.handler)
+    def set_note_negative(self, neg):
+        print('current_beat', self.current_beat, type(self.current_beat))
+        print('set negative')
+        if self.current_beat[0] == "-":
+            return
+        self.current_beat = neg+self.current_beat  
+    def set_note_beat(self, beat_str):
+        print('set beat', beat_str)
+        self.current_beat = beat_str
+
     def handler(self,one,two ):
         print('hit handler', self.path, 'path')
-        self.write_file(self.path, json.dumps({'rec':self.data}))
-        return
+        f = open(self.path, "w+")
+        yaml.safe_dump( {'header': self.header, 'melody': [{"type":"process_notes", 'name': 'recording', 'notes':self.timed_data or self.data }], 
+            'songs': [{'channel':1, 'name':'record_song', 'song': ['recording'] }]},f,  indent=4, block_seq_indent=2, allow_unicode=False)
+        f.close()
+        exit()
+        
     def write_file(self,path, data):
         f = open(path, "w+")
         f.write(data)
         f.close()
 
-    def main(self, name='IAC_DRIVER b1'):
+
+    def read_file(self,path):
+        f = open(path, "r+")
+        data = f.read()
+        f.close()
+        return data
+       
+    def handle_time_note_off(self,msg, notes_in_play, note_times, start_time):
+        end_time = time.time()   
+        chord_mode =  len(notes_in_play) >= 2
+        if chord_mode: 
+            print('chord_mode')
+            chord_out = []
+            for note in notes_in_play:
+                
+                item = note_times[note]
+                if self.use_note_beats:
+                    item['note'] = self.convert_midi_to_offset(note)[0]
+                    del item['midi_note'] 
+                item['letter']= self.convert.midi_to_letter[note]
+                ts = end_time - start_time
+                #item['ts'] = end_time - start_time 
+                #item['beat_count'] = self.show.convert_duration_to_beat(abs(item['ts'] - item['msec'])*1000,self.header['tempo'], .01)
+                item['dur'] = abs(ts - item['msec'])*1000
+                del item['msec']
+                del item['ch']
+                item['is_chord'] = 1
+                notes_in_play.remove(item[note])
+                chord_out.append( item )
+            self.timed_data.append(chord_out)
+        else:
+            item = note_times[msg.note]
+            if self.use_note_beats:
+                item['note'] = self.convert_midi_to_offset(msg.note)[0]
+                del item['midi_note'] 
+            item['letter']= self.convert.midi_to_letter[msg.note]
+            ts = end_time - start_time
+            #item['ts'] = end_time - start_time
+            #item['beat_count'] =  self.show.convert_duration_to_beat(abs(item['ts'] - item['msec'])*1000, self.header['tempo'], .01)
+            item['dur']= abs(ts - item['msec'])*1000
+            del item['msec']
+            del item['ch']
+            item['is_chord'] = 0
+            self.timed_data.append(item)    
+            notes_in_play.remove(msg.note)
+        print(notes_in_play, 'notes in play')
+   
+      
+                        
+    def handle_time_note_on(self,msg, notes_in_play, note_times, start_time):
+        end_time = time.time()  
+        notes_in_play.append(msg.note)
+        print(notes_in_play, 'notes in play')
+        note_times[msg.note] = {'midi_note':msg.note, 'msec': end_time -start_time , 'ch':msg.channel, 'vol': msg.velocity}
+
+  
+       
+
+    def main(self,header, name='IAC_DRIVER b1', use_note_beats = True):
         #print('hit_main')
+        self.header = header or self.header
+        self.use_note_beats = use_note_beats
         start_time = time.time()
         notes_in_play = []
         note_times = {}
-        chord_mode = False
-        with mido.open_input(name) as inport:
-            for msg in inport:
-                print(msg)
-                end_time = time.time()
-                try:
-                    
-                    if(hasattr(msg, 'note')):
-                        if msg.velocity == 0:
-                           
-                            if len(notes_in_play) >= 2: 
-                                chord_mode = True
-                            else:
-                                chord_mode = False
-
-                            if chord_mode: 
-                                print('chord_mode')
-                                chord_out = []
-                                for note in notes_in_play:
-                                    item = note_times[note]
-                                    item['ts'] = end_time - start_time
-                                    item['dur'] = item['ts'] - item['msec']
-                                    item['is_chord'] = 1
-                                    chord_out.append( item )
-                                self.data.append(chord_out)
-                            else:
-                                item = note_times[msg.note]
-                                item['ts'] = end_time - start_time
-                                item['dur'] = (item['ts'] - item['msec'])
-                                
-                                item['is_chord'] = 0
-                                self.data.append( item)
-                            notes_in_play.remove(msg.note)
-                            print(notes_in_play)
-                        else:
-                            notes_in_play.append(msg.note)
-                            print(notes_in_play)
-                            note_times[msg.note] = {'note':msg.note, 'msec': end_time -start_time , 'ch':msg.channel, 'vol': msg.velocity}
-                            if len(notes_in_play) >= 2: 
-                                 chord_mode = True 
-                            else:
-                                chord_mode = False
-                            
-                       
-                    print('hi')
-                except KeyboardInterrupt:
-                    print('keyboard interrupt')
+        
+        try:
+            with mido.open_input(name) as inport:
+                for msg in inport:
+                    if not hasattr(msg, 'note'):
+                        continue
+                    print(msg)
+                    if self.handle_current_beat(msg):
+                        continue
+                    # if use_note_beats:
+                    #     if msg.type == 'note_off' or msg.velocity == 0:
+                    #         continue
+                    #     [note, letter] = self.convert_midi_to_offset(msg.note)
+                    #     self.data.append({
+                    #         'note':note, 
+                    #         'midi_note': msg.note, 
+                    #         'letter': letter, 
+                    #         'beat': self.current_beat, 
+                    #         'ch':msg.channel, 
+                    #         'vol': msg.velocity})
+                    # else:
+                    if msg.type == 'note_on' and msg.velocity > 0:
+                        self.handle_time_note_on( msg,notes_in_play,note_times,start_time)
+                    if msg.type == 'note_off' or msg.velocity == 0:
+                        self.handle_time_note_off( msg,notes_in_play,note_times,start_time)
+                    continue
                 
-
+                   
+                
+        except KeyboardInterrupt:
+            print('keyboard interrupt')
+                
+    def handle_current_beat(self, msg): 
+        if not hasattr(msg, 'note'):
+            return "PASS_ON_THIS_NOTE"
+        find_note = abs(self.offset-msg.note)
+        if len(self.note_to_beat) >find_note:
+            print('made it handled', len(self.note_to_beat))
+            call = self.note_to_beat[find_note]
+            call[0](call[1])
+            return "PASS_ON_THIS_NOTE"
+        return None
+    def convert_midi_to_offset(self, midi_note):
+        in_letter = self.convert.midi_to_letter[midi_note]
+        return [self.convert.named_note_offset(in_letter,0, self.use_accidental),in_letter]
+    
+    def argsToDict(self):
+        flags = {"header": False, 'driver': False, 'output': False}
+        results = {'use_note_beats': True}
+        #print(sys.argv)
+        for arg in sys.argv:
+            if flags['header']:
+                flags['header'] = False
+                results['header'] = arg
+                continue
+            if flags['output']:
+                flags['output'] = False
+                results['output'] = arg
+                continue
+            if flags['driver']:
+               
+                flags['driver'] = False
+                results['driver'] = arg
+                continue
+            if arg =='--use-duration' or arg=='-i':
+                
+                results['use_note_beats'] = False
+                continue
+            if arg =='--header' or arg=='-r':
+                
+                flags['header'] = True
+                continue
+            if arg=='--use-driver':
+                flags['driver'] = True
+                continue
+            if arg =='--list-drivers' or arg == '-l':
+                #mido.set_backend('mido.backends.rtmidi')
+                print( mido.get_output_names())
+                exit()
+            if arg=='--output':
+                flags['output'] = True
+                continue
+                
+        ##print(results)
+        return results
 class RecordHandler:
     def __init__(self):
         self.input_path = "./recorded.json" 
@@ -191,13 +322,15 @@ class RecordHandler:
        print("saved to", self.output_path)
 if __name__ == '__main__':
     print(sys.argv)
-    if len(sys.argv) == 2:
-        if sys.argv[1] == "-r":
-            record = Recorder()
-            record.main('Portable Grand')  
-        if sys.argv[1] == "-p":
-            handler = RecordHandler()
-            handler.handle_recording(handler.input_path) 
-    else:
-        handler = RecordHandler()
-        handler.handle_recording(handler.input_path)
+    record = Recorder()
+    args = record.argsToDict()
+    maml = None
+    if args.get('header', None): 
+        maml = yaml.safe_load(record.read_file(args['header'])) 
+    if not maml:
+        record.main(header = None, name = args['driver'], use_note_beats = args.get('use_note_beats', True))
+    else: 
+        record.main(header = maml.get('header'), name = args['driver'], use_note_beats =  args.get('use_note_beats', True))  
+    
+    # handler = RecordHandler()
+    # handler.handle_recording(handler.input_path) 
