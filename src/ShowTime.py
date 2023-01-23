@@ -155,8 +155,8 @@ class ShowTime():
                 # a rest has appeared!
                 return [{"dur":note.get("dur", 0), "msg": mido.Message('note_off', note=67, channel=ch-1, velocity = 0 )  }]
 
-            if note.get("ts", 0):
-                raise Exception ( "ts for definite time not implemented yet! ")
+            # if note.get("ts", 0):
+            #     raise Exception ( "ts for definite time not implemented yet! ")
             
             if command and command == "sys_call":
                 #print('called', command)
@@ -288,16 +288,19 @@ class ShowTime():
             
         return 0
 
-    def convert_duration_to_beat(self,duration, bpm):
+    def convert_duration_to_beat(self,duration, bpm, threshold= 0.01):
         #250 ms 
         bps = bpm / 60.0
         spb = 1/ bps # seconds per beat
         mspb = 1000 * spb # ms per beat
-        fraction =  fractions.Fraction(float(duration /mspb) ) #.limit_denominator()
+        fraction =  fractions.Fraction(float(duration /mspb) )
+        fraction_threshold = fractions.Fraction(float(round(math.ceil(duration+threshold) /mspb,2)) )
         if fraction == 1:
             return "1.1"
-        else:
-            return str(fraction).replace('/', '.')
+
+        if len(str(fraction)) > len(str(fraction_threshold)):
+            fraction = fraction_threshold
+        return str(fraction).replace('/', '.')
 
     def convert_beat_to_dur_single(self, beat, bpm):
         bps = bpm / 60.0
