@@ -15,12 +15,15 @@ import ruamel.yaml
 ruamel.yaml.representer.RoundTripRepresenter.ignore_aliases = lambda x, y: True
 class Recorder: 
     def __init__(self):
+        self.convert = ConvertNote()
+        self.show = ShowTime(self.convert)
         self.data= []
         self.timed_data = []
         self.melodies = []
         self.current_melody = []
         self.use_note_beats = True
-        self.use_accidental = False # if an accidental is hit, then ignore
+        self.left_right_split_note = self.convert.midi_note['c4']# todo , split hands, monitor rests and notes_in_play on each. 
+        self.use_accidental = True # if an accidental is hit, then ignore
         self.current_beat = "1.8" 
         self.path = "./recorded.yaml"
         self.header =   {'start_key': "c6",
@@ -28,8 +31,7 @@ class Recorder:
             'halfstep_offset': 5,
             'tempo': 120}
         self.change_melodies_note = 94+25 
-        self.convert = ConvertNote()
-        self.show = ShowTime(self.convert)
+       
         self.convert.set_start_note(self.header['start_key'])
         self.convert.set_key_type(self.header['key_type'])
         self.note_to_beat = [[self.set_note_negative,'-'], 
@@ -52,11 +54,12 @@ class Recorder:
 
     def handler(self, one=None, two= None):
         yaml = ruamel.yaml.YAML()
+        yaml.default_flow_style = False
         yaml.indent(mapping=2, sequence=4, offset=2)      
         print('hit handler', self.path, 'path')
         f = open(self.path, "w+")
         song = []
-        print(self.melodies, 'melodies!')
+        #print(self.melodies, 'melodies!')
         for i in range(0, len(self.melodies)):
             song.append('recording.'+str(i))
         yaml.dump( {'header': self.header, 'melody': self.melodies, 
