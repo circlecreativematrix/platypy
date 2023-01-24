@@ -1,6 +1,6 @@
 import logging
 import threading
-import yaml
+from ruamel import yaml
 from datetime import datetime
 import mido
 import fractions

@@ -1,5 +1,5 @@
 from ShowTime import ShowTime
-import yaml
+from ruamel import yaml
 import sys
 from sys import exit
 import mido
