@@ -4,6 +4,7 @@ import sys
 import copy
 import json
 #from ruamel import yaml
+import uuid
 import time
 from ConvertNote import ConvertNote
 from ShowTime import ShowTime
@@ -49,7 +50,7 @@ class Recorder:
         print('set beat', beat_str)
         self.current_beat = beat_str
 
-    def handler(self ):
+    def handler(self, one=None, two= None):
         yaml = ruamel.yaml.YAML()
         yaml.indent(mapping=2, sequence=4, offset=2)      
         print('hit handler', self.path, 'path')
@@ -77,54 +78,64 @@ class Recorder:
        
     def handle_time_note_off(self,msg, notes_in_play, note_times, start_time):
         end_time = time.time()   
-        chord_mode =  len(notes_in_play) >= 2
-        # if chord_mode: 
-        #     print('chord_mode')
-        #     chord_out = []
-        #     for note in notes_in_play:
+        chord_mode =  len(notes_in_play) >=3    
+        if chord_mode: 
+            print('chord_mode')
+            chord_group = str(uuid.uuid4())
+            for note in copy.deepcopy(notes_in_play):
                 
-        #         item = note_times[note]
-        #         if self.use_note_beats:
-        #             item['note'] = self.convert_midi_to_offset(note)[0]
-        #             if item.get('midi_note'):
-        #                 del item['midi_note'] 
-        #         item['letter']= self.convert.midi_to_letter[note]
-        #         ts = end_time - start_time
-        #         #item['ts'] = end_time - start_time 
-        #         #item['beat_count'] = self.show.convert_duration_to_beat(abs(item['ts'] - item['msec'])*1000,self.header['tempo'], .01)
-        #         if item.get('msec'):
-        #             item['dur'] = abs(ts - item['msec'])*1000
-        #         else:
-        #             item['dur'] = 250
-        #         if item.get('msec'):
-        #             del item['msec']
-        #         if item.get('ch'):
-        #             del item['ch']
-        #         item['is_chord'] = 1
-        #         if item.get(note):
-        #             notes_in_play.remove(item.get(note))
-        #         chord_out.append( item )
-        #     self.timed_data.append(chord_out)
-        #else:
-        print(note_times)
-        item = note_times[msg.note]
-        if not item:
-            print('no note times')
+                item = copy.deepcopy(note_times[note])
+                del note_times[note]
+                notes_in_play.remove(item['midi_note'])
+                if self.use_note_beats:
+                    item['note'] = self.convert_midi_to_offset(note)[0]
+                    if item.get('midi_note') and item.get('midi_note') != -1:
+                        del item['midi_note']
+                item['letter']= self.convert.midi_to_letter[note]
+                ts = end_time - start_time
+                #item['ts'] = end_time - start_time 
+                #item['beat_count'] = self.show.convert_duration_to_beat(abs(item['ts'] - item['msec'])*1000,self.header['tempo'], .01)
+                if item.get('msec'):
+                    item['dur'] = abs(ts - item['msec'])*1000
+                else:
+                    item['dur'] = 111
+                if item.get('msec'):
+                    del item['msec']
+                if item.get('ch'):
+                    del item['ch']
+                #item['is_chord'] = 1
+                item['chord_group'] = chord_group
+                #chord_out.append( item )
+                self.timed_data.append(item)
             return
-        if self.use_note_beats:
-            item['note'] = self.convert_midi_to_offset(msg.note)[0]
-            del item['midi_note'] 
-        item['letter']= self.convert.midi_to_letter[msg.note]
-        ts = end_time - start_time
-            #item['ts'] = end_time - start_time
-            #item['beat_count'] =  self.show.convert_duration_to_beat(abs(item['ts'] - item['msec'])*1000, self.header['tempo'], .01)
-        item['dur']= abs(ts - item['msec'])*1000
-        del item['msec']
-        del item['ch']
-        item['is_chord'] = 0
-        self.timed_data.append(item)    
-        notes_in_play.remove(msg.note)
-        print(self.timed_data, 'timed.data')
+        else:
+            print(note_times)
+            if not note_times.get(msg.note):
+                return
+            item = copy.deepcopy(note_times[msg.note])
+            del note_times[msg.note]
+            print(item, 'item')
+            print(note_times, 'note_times')
+            if not item:
+                print('no note times')
+                return
+            if self.use_note_beats:
+                item['note'] = self.convert_midi_to_offset(msg.note)[0]
+                if item.get('midi_note') and item.get('midi_note') != -1:
+                    del item['midi_note']
+            item['letter']= self.convert.midi_to_letter[msg.note]
+            ts = end_time - start_time
+                #item['ts'] = end_time - start_time
+                #item['beat_count'] =  self.show.convert_duration_to_beat(abs(item['ts'] - item['msec'])*1000, self.header['tempo'], .01)
+            
+            item['dur']= abs(ts - item['msec'])*1000
+            del item['msec']
+            del item['ch']
+            item['is_chord'] = 0
+            self.timed_data.append(item) 
+            if msg.note in notes_in_play:   
+                notes_in_play.remove(msg.note)
+     
    
       
                         
@@ -142,6 +153,7 @@ class Recorder:
         self.header = header or self.header
         self.use_note_beats = use_note_beats
         start_time = time.time()
+        rest_start = None
         notes_in_play = []
         note_times = {}
         first_run = True
@@ -150,6 +162,7 @@ class Recorder:
             print('todo, handle rests and white space')
             with mido.open_input(name) as inport:
                 for msg in inport:
+                    
                     if not hasattr(msg, 'note'):
                         continue
                     if first_run:
@@ -167,12 +180,20 @@ class Recorder:
                     print(msg)
                     if self.handle_current_beat(msg):
                         continue
-                    
+         
                     if msg.type == 'note_on' and msg.velocity > 0:
+                        if rest_start:
+                            print('hit rest')
+                            rest_dur = time.time() - rest_start
+                            self.timed_data.append({'midi_note':-1, 'note':-22 ,'dur': rest_dur*1000 , 'vol': 0})
+                            rest_start = None
                         self.handle_time_note_on( msg,notes_in_play,note_times,start_time)
                     if msg.type == 'note_off' or msg.velocity == 0:
+                        print('notes in play', notes_in_play)
                         self.handle_time_note_off( msg,notes_in_play,note_times,start_time)
-                    continue
+                    if len(notes_in_play) ==0:
+                        if rest_start == None:
+                             rest_start = time.time()
                 
                    
                 
