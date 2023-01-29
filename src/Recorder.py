@@ -18,7 +18,8 @@ class Recorder:
         self.convert = ConvertNote()
         self.show = ShowTime(self.convert)
         self.data= []
-        self.timed_data = []
+        self.timed_data = {'left': [], 'right': []}
+        self.names = {'left': [], 'right': []}
         self.melodies = []
         self.current_melody = []
         self.use_note_beats = True
@@ -60,10 +61,10 @@ class Recorder:
         f = open(self.path, "w+")
         song = []
         #print(self.melodies, 'melodies!')
-        for i in range(0, len(self.melodies)):
-            song.append('recording.'+str(i))
+
         yaml.dump( {'header': self.header, 'melody': self.melodies, 
-            'songs': [{'channel':1, 'name':'record_song', 'song': song }]},f)
+            'songs': [{'channel':1, 'name':'record_song_left', 'song': self.names['left'] },
+                        {'channel':2, 'name':'record_song_right', 'song': self.names['right'] }]},f)
         f.close()
         exit()
         
@@ -79,9 +80,9 @@ class Recorder:
         f.close()
         return data
        
-    def handle_time_note_off(self,msg, notes_in_play, note_times, start_time):
+    def handle_time_note_off(self,side_name,msg, notes_in_play, note_times, start_time):
         end_time = time.time()   
-        chord_mode =  len(notes_in_play) >=3    
+        chord_mode =  len(notes_in_play) >=2    
         if chord_mode: 
             print('chord_mode')
             chord_group = str(uuid.uuid4())
@@ -109,7 +110,7 @@ class Recorder:
                 #item['is_chord'] = 1
                 item['chord_group'] = chord_group
                 #chord_out.append( item )
-                self.timed_data.append(item)
+                self.timed_data[side_name].append(item)
             return
         else:
             print(note_times)
@@ -135,7 +136,7 @@ class Recorder:
             del item['msec']
             del item['ch']
             item['is_chord'] = 0
-            self.timed_data.append(item) 
+            self.timed_data[side_name].append(item) 
             if msg.note in notes_in_play:   
                 notes_in_play.remove(msg.note)
      
@@ -157,9 +158,10 @@ class Recorder:
         self.use_note_beats = use_note_beats
         start_time = time.time()
         rest_start = None
+        side_name = 'right'
         state = {}
-        state['left'] = {"notes_in_play": [], "note_times":{}, rest_start: None, }
-        state['right'] ={"notes_in_play": [], "note_times":{}, rest_start: None, }
+        state['left'] = {"notes_in_play": [], "note_times":{}, 'rest_start': None, }
+        state['right'] ={"notes_in_play": [], "note_times":{}, 'rest_start': None, }
         #notes_in_play = []
         #note_times = {}
         first_run = True
@@ -173,9 +175,13 @@ class Recorder:
                     if not hasattr(msg, 'note'):
                         continue
                     if msg.note < self.left_right_split_note:
-                        side = state['left']
+                        side_name ='left'
+                       
+
                     else:
-                        side = state['right']
+                        side_name = 'right'
+                    side = state[side_name]
+                    
                     if first_run:
                         self.change_melodies_note = msg.note
                         
@@ -192,12 +198,12 @@ class Recorder:
                     if msg.type == 'note_on' and msg.velocity > 0:
                         if side['rest_start']:
                             rest_dur = time.time() - side['rest_start']
-                            self.timed_data.append({'midi_note':-1, 'note':-22 ,'dur': rest_dur*1000 , 'vol': 0})
+                            self.timed_data[side_name].append({'midi_note':-1, 'note':-22 ,'dur': rest_dur*1000 , 'vol': 0})
                             side['rest_start'] = None
-                        self.handle_time_note_on( msg,side['notes_in_play'],side['note_times'],side['start_time'])
+                        self.handle_time_note_on( msg,side['notes_in_play'],side['note_times'],start_time)
                     if msg.type == 'note_off' or msg.velocity == 0:
                         print('notes in play', side['notes_in_play'])
-                        self.handle_time_note_off( msg,side['notes_in_play'],side['note_times'],side['start_time'])
+                        self.handle_time_note_off( side_name,msg,side['notes_in_play'],side['note_times'],start_time)
                     if len(side['notes_in_play']) ==0:
                         if side['rest_start'] == None:
                              side['rest_start'] = time.time()
@@ -207,11 +213,16 @@ class Recorder:
         except KeyboardInterrupt:
             print('keyboard interrupt')
     def add_to_melody(self):
-        notes = copy.deepcopy(self.timed_data)
-        if not len(notes):
+        notes_left = copy.deepcopy(self.timed_data['left'])
+        notes_right = copy.deepcopy(self.timed_data['right'])
+        if not len(notes_left) and  not len(notes_right) :
             return
-        self.melodies.append({"type":"process_notes", 'name': 'recording.'+str(len(self.melodies)), 'notes':notes })
-        self.timed_data = [] 
+        num =str(len(self.melodies))
+        self.melodies.append({"type":"process_notes", 'name': 'recording.left'+num, 'notes':notes_left })
+        self.melodies.append({"type":"process_notes", 'name': 'recording.right'+num, 'notes':notes_right })
+        self.names['left'].append( 'recording.left'+num)
+        self.names['right'].append('recording.right'+num)
+        self.timed_data = {'left':[], 'right': []} 
 
 
     def handle_current_beat(self, msg): 
