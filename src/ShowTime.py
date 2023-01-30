@@ -231,7 +231,7 @@ class ShowTime():
             
 
     def thread_on(self, port, note_data, track_midi = None, is_broadcast=True,):
-      
+        self.start_time = time.time()
         header = note_data.get('header', {})
         start_key = header.get("start_key", None)
         key_type = header.get("key_type", None)
@@ -244,12 +244,16 @@ class ShowTime():
         chord_buffer = []
         chord_buffer_off = []
         return_notes = []
-        for i in range(0, len(note_data['commands'])):
+        i = 0 
+        while i < len(note_data['commands']):
+        
+            print('i is', i)
             note = note_data['commands'][i]
             print(note, 'note')
             if note.get('type') == 'accurate':
                 i = self.play_accurate(port, note_data,i, track_midi)
-                continue
+                print('i isss', i)
+                continue 
             note_results = self.calculate_note(note, is_broadcast, self.convert)
             return_notes += note_results
             for item in note_results:
@@ -291,7 +295,7 @@ class ShowTime():
                     raise Exception("whadya know, someting wong with mido player")
                 # if not chord_group and msg:
                 #     self.play_note_wait(msg, dur/1000, port, False, note.get('name'))
-
+            i +=1
             # pump the chord_buffer if anything is left
         if len(chord_buffer) > 0:
             print('play from buffer')

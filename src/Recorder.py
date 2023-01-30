@@ -152,7 +152,7 @@ class Recorder:
 
   
        
-    def handle_accurate(self,msg, note_times, notes_in_play,side_name,side,start_time ):
+    def  handle_accurate(self,msg, notes_in_play,side_name,start_time ):
         if not hasattr(msg, 'note'):
             return
         #if self.handle_current_beat(msg):
@@ -163,10 +163,10 @@ class Recorder:
             #     self.timed_data[side_name].append({'midi_note':-1, 'midi_type': 'note_on','dur': rest_dur , 'vol': 0})
             #     side['rest_start'] = None
             notes_in_play.append(msg.note)
-            self.timed_data[side_name].append( {'note': self.convert_midi_to_offset(msg.note)[0], 'midi_note':msg.note, 'midi_type': msg.type ,'type': 'accurate', 'ts': abs(start_time - time.time()),'ch':msg.channel, 'vol': msg.velocity})
+            self.timed_data[side_name].append( {'note': self.convert_midi_to_offset(msg.note)[0], 'midi_note':msg.note, 'midi_type': 'note_on' ,'type': 'accurate', 'ts': abs(start_time - time.time()),'ch':msg.channel, 'vol': msg.velocity})
         if msg.type == 'note_off' or msg.velocity == 0:
             notes_in_play.remove(msg.note)
-            self.timed_data[side_name].append( {'note': self.convert_midi_to_offset(msg.note)[0], 'midi_note':msg.note, 'midi_type': msg.type , 'type': 'accurate', 'ts': abs(start_time - time.time()),'ch':msg.channel, 'vol': msg.velocity})
+            self.timed_data[side_name].append( {'note': self.convert_midi_to_offset(msg.note)[0], 'midi_note':msg.note, 'midi_type': 'note_off' , 'type': 'accurate', 'ts': abs(start_time - time.time()),'ch':msg.channel, 'vol': msg.velocity})
         # if len(side['notes_in_play']) ==0:
         #     if side['rest_start'] == None:
         #         side['rest_start'] = time.time()
@@ -213,7 +213,7 @@ class Recorder:
                     if self.handle_current_beat(msg):
                         continue
                     if self.use_accurate:
-                        self.handle_accurate(msg,side['note_times'],side['notes_in_play'],side_name,side, start_time)
+                        self.handle_accurate(msg,side['notes_in_play'],side_name, start_time)
                         continue 
                         
                     if msg.type == 'note_on' and msg.velocity > 0:

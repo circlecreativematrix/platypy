@@ -374,7 +374,7 @@ class MamlReader():
             if use_midi_file:
                 song_count = len(note_datas)
                 self.show.midi = MidiHolder(song_count, self.header['tempo'] )
-                self.show.start_time = time.time()
+                
                 for song in note_datas:
                     track = i
                     print('made track', track)
