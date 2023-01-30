@@ -22,6 +22,7 @@ class Recorder:
         self.names = {'left': [], 'right': []}
         self.melodies = []
         self.current_melody = []
+        self.use_accurate = True
         self.use_note_beats = True
         self.left_right_split_note = self.convert.midi_note['b4']# todo , split hands, monitor rests and notes_in_play on each. 
         self.use_accidental = True # if an accidental is hit, then ignore
@@ -151,13 +152,30 @@ class Recorder:
 
   
        
-
+    def handle_accurate(self,msg, note_times, notes_in_play,side_name,side,start_time ):
+        if not hasattr(msg, 'note'):
+            return
+        #if self.handle_current_beat(msg):
+        #    return
+        if msg.type == 'note_on' and msg.velocity > 0:
+            # if side['rest_start']:
+            #     rest_dur = time.time() - side['rest_start']
+            #     self.timed_data[side_name].append({'midi_note':-1, 'midi_type': 'note_on','dur': rest_dur , 'vol': 0})
+            #     side['rest_start'] = None
+            notes_in_play.append(msg.note)
+            self.timed_data[side_name].append( {'note': self.convert_midi_to_offset(msg.note)[0], 'midi_note':msg.note, 'midi_type': msg.type ,'type': 'accurate', 'ts': abs(start_time - time.time()),'ch':msg.channel, 'vol': msg.velocity})
+        if msg.type == 'note_off' or msg.velocity == 0:
+            notes_in_play.remove(msg.note)
+            self.timed_data[side_name].append( {'note': self.convert_midi_to_offset(msg.note)[0], 'midi_note':msg.note, 'midi_type': msg.type , 'type': 'accurate', 'ts': abs(start_time - time.time()),'ch':msg.channel, 'vol': msg.velocity})
+        # if len(side['notes_in_play']) ==0:
+        #     if side['rest_start'] == None:
+        #         side['rest_start'] = time.time()
+                
     def main(self,header, name='IAC_DRIVER b1', use_note_beats = True):
         #print('hit_main')
         self.header = header or self.header
         self.use_note_beats = use_note_beats
         start_time = time.time()
-        rest_start = None
         side_name = 'right'
         state = {}
         state['left'] = {"notes_in_play": [], "note_times":{}, 'rest_start': None, }
@@ -171,7 +189,7 @@ class Recorder:
             print('todo, handle rests and white space')
             with mido.open_input(name) as inport:
                 for msg in inport:
-                    
+                   
                     if not hasattr(msg, 'note'):
                         continue
                     if msg.note < self.left_right_split_note:
@@ -190,11 +208,14 @@ class Recorder:
                         print("your exit note is 1 below that at",self.convert.midi_to_letter[self.change_melodies_note-1] )
                         first_run = False
                         continue 
-            
+           
                     print(msg)
                     if self.handle_current_beat(msg):
                         continue
-         
+                    if self.use_accurate:
+                        self.handle_accurate(msg,side['note_times'],side['notes_in_play'],side_name,side, start_time)
+                        continue 
+                        
                     if msg.type == 'note_on' and msg.velocity > 0:
                         if side['rest_start']:
                             rest_dur = time.time() - side['rest_start']
@@ -215,11 +236,16 @@ class Recorder:
     def add_to_melody(self):
         notes_left = copy.deepcopy(self.timed_data['left'])
         notes_right = copy.deepcopy(self.timed_data['right'])
+        
         if not len(notes_left) and  not len(notes_right) :
             return
         num =str(len(self.melodies))
-        self.melodies.append({"type":"process_notes", 'name': 'recording.left'+num, 'notes':notes_left })
-        self.melodies.append({"type":"process_notes", 'name': 'recording.right'+num, 'notes':notes_right })
+        if len(notes_left):
+            type_note = notes_left[0].get('type', None) or 'process_notes'
+            self.melodies.append({"type":type_note, 'name': 'recording.left'+num, 'notes':notes_left })
+        if len(notes_right): 
+            type_note = notes_right[0].get('type', None) or 'process_notes'
+            self.melodies.append({"type":type_note, 'name': 'recording.right'+num, 'notes':notes_right })
         self.names['left'].append( 'recording.left'+num)
         self.names['right'].append('recording.right'+num)
         self.timed_data = {'left':[], 'right': []} 

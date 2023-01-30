@@ -8,6 +8,7 @@ import copy
 import os
 import math
 import uuid
+import time
 
 rtmidi = mido.Backend('mido.backends.rtmidi')
 from time import sleep
@@ -44,7 +45,7 @@ class ShowTime():
         self.hold_index = 1 
         self.sustain_hold = {}
         self.convert = convert
-    
+        self.start_time = time.time()
         self.midi = None #definied in MamlReader main, right before thread call
     
         
@@ -200,10 +201,37 @@ class ShowTime():
             return [{"dur": note.get("dur", 0), "msg": msg , "hold" : current_hold, "chord_group": chord_group, "sustain": sustain}]
             
           
-      
-                    
+    def send_accurate(self, port, note):
+        print('note1!', note)
+        msg =  mido.Message( type=note.get('midi_type'), note=min(note.get('note'),127), channel=note['ch']-1, velocity= int(note.get("vol", 65)))
+        port.send(msg)
+        return 
+
+    def play_accurate(self, port, note_data, index, track_midi):
+        # this assumes everything is sorted by ts.
+        for i in range(index, len(note_data['commands'])):
+            last_index = i
+            current_time = time.time()
+            current_song_time = current_time - self.start_time
+            note = note_data['commands'][i]
+            if note.get('type') != "accurate":
+                return i
+
+            note['note'] = self.convert.handle_key_type(note['note'], note.get('half_steps', 0))%127
+            if track_midi:
+                 self.midi.add_note_accurate(track_midi,note['note'],note['ts'], velocity = note['vol'])
+            else:
+                while current_song_time < note.get('ts', 0):
+                    sleep(.0001)
+                    current_time = time.time()
+                    current_song_time = current_time - self.start_time
+                self.send_accurate(port, note )
+        return len(note_data['commands'])     
+          
+            
+
     def thread_on(self, port, note_data, track_midi = None, is_broadcast=True,):
-        
+      
         header = note_data.get('header', {})
         start_key = header.get("start_key", None)
         key_type = header.get("key_type", None)
@@ -211,7 +239,6 @@ class ShowTime():
             self.convert.set_start_note(start_key)
         if key_type:
             self.convert.set_key_type(key_type)
-    
         current_chord_group = None
         chord_dur = None
         chord_buffer = []
@@ -219,6 +246,10 @@ class ShowTime():
         return_notes = []
         for i in range(0, len(note_data['commands'])):
             note = note_data['commands'][i]
+            print(note, 'note')
+            if note.get('type') == 'accurate':
+                i = self.play_accurate(port, note_data,i, track_midi)
+                continue
             note_results = self.calculate_note(note, is_broadcast, self.convert)
             return_notes += note_results
             for item in note_results:

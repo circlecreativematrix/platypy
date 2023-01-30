@@ -27,6 +27,10 @@ class MidiHolder:
     def add_tempo(self,tempo, track_number, insert_time = 0):
         self.mid.addTempo(track_number, insert_time,tempo )    
 
+    def add_note_accurate(self,channel, note_midi, dur_sec, velocity = 64 ):
+        track = channel
+        dur_ticks = int(self.sec_to_ticks(dur_sec, self.tempo))
+        self.mid.addNote(track, channel, note_midi, self.track_time[channel], dur_ticks, velocity)
 
     def add_note(self,channel, note_midi, dur_sec, velocity = 64,is_chord = False ):
         track = channel

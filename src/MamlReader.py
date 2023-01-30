@@ -5,6 +5,7 @@ from sys import exit
 import mido
 import mido.backends.rtmidi
 import json
+import time
 import rtmidi
 import uuid
 from ConvertNote import ConvertNote
@@ -78,6 +79,9 @@ class MamlReader():
         
             elif melody.get('type') == "process_notes":
                 melody_out = self.process_notes(melody['notes'], self.header['tempo'],sustain, octave, chord, offset)
+                self.melody_names[name]= melody_out 
+            elif melody.get('type') == "accuracte":
+                melody_out = self.accurate_notes(melody['notes'], self.header['tempo'],sustain, octave, chord, offset)
                 self.melody_names[name]= melody_out 
             else:
                 #print('default!', name, melody['notes'])
@@ -370,6 +374,7 @@ class MamlReader():
             if use_midi_file:
                 song_count = len(note_datas)
                 self.show.midi = MidiHolder(song_count, self.header['tempo'] )
+                self.show.start_time = time.time()
                 for song in note_datas:
                     track = i
                     print('made track', track)
@@ -753,7 +758,25 @@ class MamlReader():
             i +=1
         return note_output
 
-
+    def accurate_notes(self, note_object_array, tempo, sustain = 0 , octave = 0, chord = None, offset=[0]):
+        note_output = []
+    
+        if not tempo: 
+            tempo = self.header['tempo']
+        if not offset:
+            offset = [0]
+        len_offset = len(offset)
+            
+        if chord and type(chord) == type(4):
+            chord = [chord] # if number, make array with that number
+        i = 0 
+        for note_obj in note_object_array:
+            note = note_obj.get('note')
+            note_obj['type'] = 'accurate'
+            note_obj['note'] = note +octave*7 + offset[i %len_offset]   
+            note_output.append(note_obj)   
+            i +=1
+        return note_output
 
     def named_beats_to_notes(self, named_notes, beats, tempo, sustain = 0 , octave = None, chord = None):
         note_output = []
