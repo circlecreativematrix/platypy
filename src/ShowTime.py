@@ -214,8 +214,8 @@ class ShowTime():
             current_time = time.time()
             current_song_time = current_time - self.start_time
             note = note_data['commands'][i]
-            if note.get('type') != "accurate":
-                return i
+            # if note.get('type') != "accurate":
+            #     return i
 
             note['note'] = self.convert.handle_key_type(note['note'], note.get('half_steps', 0))%127
             if track_midi:
@@ -244,67 +244,9 @@ class ShowTime():
         chord_buffer = []
         chord_buffer_off = []
         return_notes = []
-        i = 0 
-        while i < len(note_data['commands']):
-        
-            print('i is', i)
-            note = note_data['commands'][i]
-            print(note, 'note')
-            if note.get('type') == 'accurate':
-                i = self.play_accurate(port, note_data,i, track_midi)
-                print('i isss', i)
-                continue 
-            note_results = self.calculate_note(note, is_broadcast, self.convert)
-            return_notes += note_results
-            for item in note_results:
-                chord_group = item.get("chord_group", None)
-                msg = item.get("msg")
-                dur = item.get("dur")
-                sustain = item.get('sustain', 0)
-                    
-                if current_chord_group != chord_group:
-                    if len(chord_buffer) > 0:
-                        
-                        # play_note_wait(self,tempo,          msg,            time,       port, ignore_logging = False, name="_", track_midi=None):
-                        self.play_note_wait( header['tempo'],chord_buffer,chord_dur/1000,port,False, note.get('name'),track_midi)
-
-                        if not sustain or sustain == 0 or sustain == 2:
-                           
-                            #print(msg.note, 'offpeeps')
-                            self.play_note_wait( header['tempo'],chord_buffer_off,0,port,False, note.get('name'),track_midi)
-                            
-                            chord_buffer_off = []
-                        chord_buffer = []
-                        chord_dur = None
-
-                        
-                    current_chord_group = chord_group
-                if chord_group:
-                    if chord_group == current_chord_group:
-                        chord_buffer.append(msg)
-                        if not chord_dur:
-                            chord_dur = dur
-                        msg_off = copy.deepcopy(msg)
-                        msg_off.velocity = 0
-                        chord_buffer_off.append(msg_off)
-                elif msg:
-                    print('portyy', port) 
-                    self.play_note_wait( header['tempo'],msg,dur/1000,port,False, note.get('name'),track_midi)
-                 
-                else:
-                    raise Exception("whadya know, someting wong with mido player")
-                # if not chord_group and msg:
-                #     self.play_note_wait(msg, dur/1000, port, False, note.get('name'))
-            i +=1
-            # pump the chord_buffer if anything is left
-        if len(chord_buffer) > 0:
-            print('play from buffer')
-            self.play_note_wait(header['tempo'],chord_buffer,dur/1000,port,False, note.get('name'),track_midi)
-            if not sustain or sustain == 0 or sustain == 2 or sustain == 3:
-                self.play_note_wait(header['tempo'],chord_buffer_off,0,port,False, note.get('name'),track_midi)
-                chord_buffer_off = [] 
-            chord_buffer = []
-        return return_notes
+        self.play_accurate(port, note_data,0, track_midi)
+           
+           
 
     def handle_decimal(self, note_in, halfstep_offset = 0):
         minus = 1
@@ -336,6 +278,15 @@ class ShowTime():
         if len(str(fraction)) > len(str(fraction_threshold)):
             fraction = fraction_threshold
         return str(fraction).replace('/', '.')
+
+    def convert_beat_to_dur_number(self, beat, bpm):
+        bps = bpm / 60.0
+        spb = 1/ bps # seconds per beat
+        mspb = spb # ms per beat
+        str_beat = str(beat).split(".")
+        fraction = int(str_beat[0])/float(str_beat[1]) 
+        return  fraction * mspb*4
+
 
     def convert_beat_to_dur_single(self, beat, bpm):
         bps = bpm / 60.0
