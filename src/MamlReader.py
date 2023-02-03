@@ -221,10 +221,57 @@ class MamlReader():
 
         print(melody_array,'melodyarr')
         return melody_array
+    def hold_and_offset_tick_handle_for_songs(self,note, channel, ts_hold):
+        previous_ts =  note.get('ts', 0)
+        midi_type = note.get('midi_type',None)
+        ts_offset = note.get('ts_offset',None)
+        hold = note.get('ts_hold',None)
+        if ts_offset:
+            ts_hold['ts_sum'] += ts_offset
+            ts_hold['value'] = ts_hold['ts_sum']
+            return None
+        if hold:
+            ts_hold['count'] = (int(hold)-1)*2
+            ts_hold['value'] = ts_hold['ts_sum']
+            ts_hold['is_dirty'] = True
+            ts_hold['value'] -= note.get('dur',0)/1000 
+            return None
+        note['ch'] = channel
+        if note['type'] in { "note_beats",'note_string', 'beat_and_string',"beat_and_named" ,"beat_and_notes"}:
+            if ts_hold['count'] > 0 :
+                print('in on')
+                
+                note['ts'] = ts_hold['value'] 
+                ts_hold['count'] -= 1
+            else:
+                note['ts'] = ts_hold['ts_sum'] 
+                ts_hold['ts_sum'] += note.get('dur',0)/1000 
+        elif note['type'] == "accurate":
+            ts_hold['ts_sum'] += previous_ts
+            note['ts'] = ts_hold['ts_sum']
+            
+        if not midi_type:
+            note['midi_type'] = 'note_on'
+            note_off = copy.deepcopy(note)
+            note_off['midi_type'] = 'note_off'
+            if ts_hold['count'] > 0 :
+                print('in off')
+                note['ts'] = ts_hold['value'] #+note.get('dur',0)/1000 
+                ts_hold['count'] -= 1
+            else:
+                if ts_hold['is_dirty']:
+                    print('isdirty')
+                    ts_hold['ts_sum'] += note.get('dur',0)/1000 
+                    ts_hold['is_dirty'] = False
+                    ts_hold['count'] = 0 
+                    ts_hold['value'] = ts_hold['ts_sum']
+                note_off['ts'] = ts_hold['ts_sum']
+        return [note, note_off]
 
     def handle_songs(self):
         song_out = []
         ts_sum = 0 
+        ts_hold = {"count": 0, "value": ts_sum, "is_dirty": False, 'ts_sum':0}
         i = 0 
         for song in self.songs:
            
@@ -311,30 +358,19 @@ class MamlReader():
                             note_output += copy.deepcopy(finder)
                    
                     for note in note_output:
+                        # todo, put all of this in a handle_note_output_for_song 
+                     ####
                         if rest_all:
                             #print('rest_all!', note)
                             note['rest'] = True
                             note['midi_note'] = -1 # this needs adjusting - new accurate way doesn't account for this
-                        previous_ts =  note.get('ts', 0)
-                        midi_type = note.get('midi_type',None)
-                        ts_offset = note.get('ts_offset',None)
-                        if ts_offset:
-                            ts_sum += ts_offset
-                            continue 
-                        note['ch'] = song.get('channel', note.get('ch', 1))
-                        if note['type'] in { "note_beats",'note_string', 'beat_and_string',"beat_and_named" ,"beat_and_notes"}:
-                            note['ts'] = ts_sum
-                            ts_sum += note.get('dur',0)/1000 
-                        elif note['type'] == "accurate":
-                            ts_sum += previous_ts
-                            note['ts'] = ts_sum
-                            
-                        if not midi_type:
-                            note['midi_type'] = 'note_on'
-                            note_off = copy.deepcopy(note)
-                            note_off['midi_type'] = 'note_off'
-                            note_off['ts'] = ts_sum
-                            song_data['commands'].append(note_off)
+                        channel = song.get('channel', note.get('ch', 1))
+                        result = self.hold_and_offset_tick_handle_for_songs(note,channel, ts_hold)
+                        if result == None:
+                            continue
+                        [note_off, note_on] = result
+                        song_data['commands'].append(note_on)
+                        song_data['commands'].append(note_off)
                         note['name'] = melody
                         
                         song_data['commands'].append(copy.deepcopy(note))
@@ -343,7 +379,8 @@ class MamlReader():
             i+=1
         def timeseconds(e):
             return e['ts'] 
-        song_out[0]['commands'].sort(key=timeseconds)   
+        for song in song_out:
+            song['commands'].sort(key=timeseconds)   
         print(song_out[0]['commands'],'sout')
         return song_out
 
@@ -402,9 +439,9 @@ class MamlReader():
                 for song in note_datas:
                     track = i
                     print('made track', track)
-                    port_name_defined = "track_"+str(i) 
+                    track_name = "track_"+str(i) 
                    
-                    self.show.midi.add_name( song.get('name', port_name_defined), i, 0)
+                    self.show.midi.add_name( song.get('name', track_name), i, 0)
                     threader = threading.Thread(target=self.show.thread_on, args=(None, song,track))
                     wait_to_complete.append(threader)
                     threader.start()
@@ -423,7 +460,7 @@ class MamlReader():
             if use_midi_file and port_name_defined:
                 for thread in wait_to_complete:
                         thread.join()
-
+                #self.show.midi.save(self.args.get('midi'))
                 print('saved song at beginning to:',self.args.get('midi') )
 
 
@@ -587,11 +624,17 @@ class MamlReader():
                 continue
             if noter.get('prefix'):
                 pre =  noter.get('prefix')
+                note_beat = note_beat[1:]
                 if pre == '@':
-                    note_beat = note_beat[1:]
                     note_output.append({
                     'ts_offset': self.show.convert_beat_to_dur_number(note_beat, tempo), # todo, convert everything to this from convert_beat_to_dur
                     'type': type_in
+                    }
+                    )
+                if pre == '%':
+                    note_output.append({
+                    'ts_hold': int(note_beat), # hold however many notes past this one to make a chord
+                    'type': 'hold'+ type_in
                     }
                     )
                 continue 

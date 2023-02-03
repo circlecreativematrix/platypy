@@ -207,26 +207,25 @@ class ShowTime():
         port.send(msg)
         return 
 
-    def play_accurate(self, port, note_data, index, track_midi):
-        # this assumes everything is sorted by ts.
-        for i in range(index, len(note_data['commands'])):
-            last_index = i
+    def play_accurate(self, port, note_data, track_midi):
+        # this assumes everything is sorted by ts before it gets here
+        for i in range(0, len(note_data['commands'])):
             current_time = time.time()
             current_song_time = current_time - self.start_time
             note = note_data['commands'][i]
-            # if note.get('type') != "accurate":
-            #     return i
-
+            if(note.get('set_key')):
+                  self.convert.set_start_note(note['set_key']) # todo, untested
+            if(note.get('set_key_type')):
+                   self.convert.set_key_type(note['set_key_type']) # todo untested
             note['note'] = self.convert.handle_key_type(note['note'], note.get('half_steps', 0))%127
-            if track_midi:
-                 self.midi.add_note_accurate(track_midi,note['note'],note['ts'], velocity = note['vol'])
-            else:
+            if track_midi is not None:
+                    self.midi.add_note_accurate(track_midi,note['ch']-1,note['midi_type'],note['note'],note['ts'], velocity = note.get('vol', 99)) 
+            if port is not None:
                 while current_song_time < note.get('ts', 0):
                     sleep(.0001)
                     current_time = time.time()
                     current_song_time = current_time - self.start_time
                 self.send_accurate(port, note )
-        return len(note_data['commands'])     
           
             
 
@@ -239,12 +238,7 @@ class ShowTime():
             self.convert.set_start_note(start_key)
         if key_type:
             self.convert.set_key_type(key_type)
-        current_chord_group = None
-        chord_dur = None
-        chord_buffer = []
-        chord_buffer_off = []
-        return_notes = []
-        self.play_accurate(port, note_data,0, track_midi)
+        self.play_accurate(port, note_data, track_midi)
            
            
 
@@ -298,7 +292,11 @@ class ShowTime():
         # assuming no non-decimal numbers
         # assuming last is not zero
         ##print(str_beat, 'beat')
-        fraction = int(str_beat[0])/float(str_beat[1]) 
+        fraction = None
+        try:
+            fraction = int(str_beat[0])/float(str_beat[1]) 
+        except:
+            raise Exception("you need 1.4 or 1.8, not "+ beat + " for the beat portion: ex: 1:1."+beat)
         if fraction < 0 : 
             # its a rest if its negative! 
             ##print('added_midi_note -1 ')

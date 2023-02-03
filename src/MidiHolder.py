@@ -1,5 +1,6 @@
 import mido
-from midiutil import MIDIFile
+import midiutil
+from midiutil import *
 import re
 class MidiHolder:
     def __init__(self,num_tracks=1, tempo=120):
@@ -7,7 +8,7 @@ class MidiHolder:
         self.track_time = []
         time_to_place_add_tempo = 0
 
-        self.mid = MIDIFile(
+        self.mid = midiutil.MIDIFile(
           numTracks=num_tracks,
           removeDuplicates=True,
           deinterleave=False,
@@ -15,7 +16,7 @@ class MidiHolder:
           file_format=1,
           ticks_per_quarternote=960,
           eventtime_is_ticks=True)
-       
+        
         for i in range(0,num_tracks):
             self.track_time.append(0)
             self.mid.addTempo(i, time_to_place_add_tempo, tempo)
@@ -26,19 +27,21 @@ class MidiHolder:
 
     def add_tempo(self,tempo, track_number, insert_time = 0):
         self.mid.addTempo(track_number, insert_time,tempo )    
+#(track_midi,note['ch'],note['midi_type'],note['note'],note['ts'], velocity = note.get('vol', 99))
+    def add_note_accurate(self,track, channel, midi_type,note_midi, dur_sec, velocity = 22 ):
+        #print(track, channel, midi_type,note_midi, dur_sec, velocity ,'stuff')
+        dur_ticks = abs(int(self.sec_to_ticks(dur_sec, self.tempo)))
+        if midi_type == 'note_on':
+            self.mid.tracks[track].eventList.append(midiutil.MidiFile.NoteOn(channel, note_midi, dur_ticks, self.track_time[channel], velocity))
+            self.track_time[0] +=  dur_ticks
+        elif midi_type =='note_off':
+            self.mid.tracks[track].eventList.append(midiutil.MidiFile.NoteOff(channel,note_midi, dur_ticks, velocity))
+        else: 
+            raise Exception("no note_on or note_off for track: "+ str(track))
+        #print(self.mid.tracks[track].eventList, 'event_list')
 
-    def add_note_accurate(self,channel, note_midi, dur_sec, velocity = 64 ):
-        track = channel
-        dur_ticks = int(self.sec_to_ticks(dur_sec, self.tempo))
-        self.mid.addNote(track, channel, note_midi, self.track_time[channel], dur_ticks, velocity)
-
-    def add_note(self,channel, note_midi, dur_sec, velocity = 64,is_chord = False ):
-        track = channel
-        dur_ticks = int(self.sec_to_ticks(dur_sec, self.tempo))
-        self.mid.addNote(track, channel, note_midi, self.track_time[channel], dur_ticks, velocity)
-        if not is_chord:
-            self.track_time[channel] +=  dur_ticks
-
+   
+    
     def save(self, path):
         m = re.search(r'\.mid', path)
         if not m:
@@ -50,7 +53,6 @@ class MidiHolder:
 
     
     def sec_to_ticks(self, seconds,tempo):
-        print('ticks per quarter', self.mid.ticks_per_quarternote)
         seconds_per_tick = (60000 / (tempo * self.mid.ticks_per_quarternote))/1000
         return seconds/seconds_per_tick*1.0
         #mido.second2tick(seconds,ticks_per_beat=480,tempo = tempo)#hardcoded
