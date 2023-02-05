@@ -80,8 +80,10 @@ class MamlReader():
             elif melody.get('type') == "process_notes":
                 melody_out = self.process_notes(melody['notes'], self.header['tempo'],sustain, octave, chord, offset)
                 self.melody_names[name]= melody_out 
-            elif melody.get('type') == "accuracte":
+            elif melody.get('type') == "accurate":
+                
                 melody_out = self.accurate_notes(melody['notes'], self.header['tempo'],sustain, octave, chord, offset)
+               
                 self.melody_names[name]= melody_out 
             else:
                 #print('default!', name, melody['notes'])
@@ -207,7 +209,7 @@ class MamlReader():
 
        #print(melody_array,'melodyarr')
         return melody_array
-    def hold_and_offset_tick_handle_for_songs(self,note, channel, ts_hold):
+    def hold_and_offset_tick_handle_for_songs(self,note, channel, ts_hold,melody):
         previous_ts =  note.get('ts', 0)
         midi_type = note.get('midi_type',None)
         ts_offset = note.get('ts_offset',None)
@@ -223,19 +225,20 @@ class MamlReader():
             ts_hold['value'] -= note.get('dur',0)/1000 
             return None
         note['ch'] = channel
+        note['name'] = melody
         if note['type'] in {"notes", "note_beats",'note_string', 'beat_and_string',"beat_and_named" ,"beat_and_notes"}:
             if ts_hold['count'] > 0 :
                #print('in on')
-                
                 note['ts'] = ts_hold['value'] 
                 ts_hold['count'] -= 1
             else:
                 note['ts'] = ts_hold['ts_sum'] 
                 ts_hold['ts_sum'] += note.get('dur',0)/1000 
         elif note['type'] == "accurate":
-            ts_hold['ts_sum'] += previous_ts
+            print('accurate')
+            ts_hold['ts_sum'] = previous_ts
             note['ts'] = ts_hold['ts_sum']
-            
+            return [note, None]
         if not midi_type:
             note['midi_type'] = 'note_on'
             note_off = copy.deepcopy(note)
@@ -349,15 +352,17 @@ class MamlReader():
                             note['rest'] = True
                             note['midi_note'] = -1 # this needs adjusting - new accurate way doesn't account for this
                         channel = song.get('channel', note.get('ch', 1))
-                        result = self.hold_and_offset_tick_handle_for_songs(note,channel, ts_hold)
+                        result = self.hold_and_offset_tick_handle_for_songs(note,channel, ts_hold,melody)
                         if result == None:
                             continue
                         [note_off, note_on] = result
-                        song_data['commands'].append(note_on)
-                        song_data['commands'].append(note_off)
-                        note['name'] = melody
+                        if note_on:
+                            song_data['commands'].append(note_on)
+                        if note_off:
+                            song_data['commands'].append(note_off)
                         
-                        song_data['commands'].append(copy.deepcopy(note))
+                        
+                        #song_data['commands'].append(copy.deepcopy(note))
                 song_out.append(copy.deepcopy(song_data))
                 rest_all = False
             i+=1
@@ -406,6 +411,7 @@ class MamlReader():
             self.load_maml(loaded_yaml)
         
             note_datas= self.handle_songs()
+           
            #print(note_datas, 'data')
             port_name_defined = self.args.get('driver', None) #None "IAC_DRIVER b1"
             #output_port = mido.get_output_names
