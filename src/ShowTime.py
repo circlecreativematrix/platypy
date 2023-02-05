@@ -1,6 +1,6 @@
 import logging
 import threading
-import yaml
+from ruamel import yaml
 from datetime import datetime
 import mido
 import fractions
@@ -8,6 +8,7 @@ import copy
 import os
 import math
 import uuid
+import time
 
 rtmidi = mido.Backend('mido.backends.rtmidi')
 from time import sleep
@@ -44,7 +45,7 @@ class ShowTime():
         self.hold_index = 1 
         self.sustain_hold = {}
         self.convert = convert
-    
+        self.start_time = time.time()
         self.midi = None #definied in MamlReader main, right before thread call
     
         
@@ -153,7 +154,7 @@ class ShowTime():
 
             if note.get("midi_note", None) == -1:
                 # a rest has appeared!
-                return [{"dur":note.get("dur", 0), "msg": mido.Message('note_off', note=67, channel=ch-1, velocity = 0 )  }]
+                return [{"dur":note.get("dur", 0), "msg": mido.Message('note_off', note=66, channel=ch-1, velocity = 0 )  }]
 
             # if note.get("ts", 0):
             #     raise Exception ( "ts for definite time not implemented yet! ")
@@ -200,10 +201,36 @@ class ShowTime():
             return [{"dur": note.get("dur", 0), "msg": msg , "hold" : current_hold, "chord_group": chord_group, "sustain": sustain}]
             
           
-      
-                    
+    def send_accurate(self, port, note):
+        print('note1!', note)
+        msg =  mido.Message( type=note.get('midi_type'), note=min(note.get('note'),127), channel=note['ch']-1, velocity= int(note.get("vol", 65)))
+        port.send(msg)
+        return 
+
+    def play_accurate(self, port, note_data, track_midi):
+        # this assumes everything is sorted by ts before it gets here
+        for i in range(0, len(note_data['commands'])):
+            current_time = time.time()
+            current_song_time = current_time - self.start_time
+            note = note_data['commands'][i]
+            if(note.get('set_key')):
+                  self.convert.set_start_note(note['set_key']) # todo, untested
+            if(note.get('set_key_type')):
+                   self.convert.set_key_type(note['set_key_type']) # todo untested
+            note['note'] = self.convert.handle_key_type(note['note'], note.get('half_steps', 0))%127
+            if track_midi is not None:
+                    self.midi.add_note_accurate(track_midi,note['ch']-1,note['midi_type'],note['note'],note['ts'], velocity = note.get('vol', 99)) 
+            if port is not None:
+                while current_song_time < note.get('ts', 0):
+                    sleep(.0001)
+                    current_time = time.time()
+                    current_song_time = current_time - self.start_time
+                self.send_accurate(port, note )
+          
+            
+
     def thread_on(self, port, note_data, track_midi = None, is_broadcast=True,):
-        
+        self.start_time = time.time()
         header = note_data.get('header', {})
         start_key = header.get("start_key", None)
         key_type = header.get("key_type", None)
@@ -211,65 +238,9 @@ class ShowTime():
             self.convert.set_start_note(start_key)
         if key_type:
             self.convert.set_key_type(key_type)
-    
-        current_chord_group = None
-        chord_dur = None
-        chord_buffer = []
-        chord_buffer_off = []
-        return_notes = []
-        for i in range(0, len(note_data['commands'])):
-            note = note_data['commands'][i]
-            note_results = self.calculate_note(note, is_broadcast, self.convert)
-            return_notes += note_results
-            for item in note_results:
-                chord_group = item.get("chord_group", None)
-                msg = item.get("msg")
-                dur = item.get("dur")
-                sustain = item.get('sustain', 0)
-                    
-                if current_chord_group != chord_group:
-                    if len(chord_buffer) > 0:
-                        
-                        # play_note_wait(self,tempo,          msg,            time,       port, ignore_logging = False, name="_", track_midi=None):
-                        self.play_note_wait( header['tempo'],chord_buffer,chord_dur/1000,port,False, note.get('name'),track_midi)
-
-                        if not sustain or sustain == 0 or sustain == 2:
-                           
-                            #print(msg.note, 'offpeeps')
-                            self.play_note_wait( header['tempo'],chord_buffer_off,0,port,False, note.get('name'),track_midi)
-                            
-                            chord_buffer_off = []
-                        chord_buffer = []
-                        chord_dur = None
-
-                        
-                    current_chord_group = chord_group
-                if chord_group:
-                    if chord_group == current_chord_group:
-                        chord_buffer.append(msg)
-                        if not chord_dur:
-                            chord_dur = dur
-                        msg_off = copy.deepcopy(msg)
-                        msg_off.velocity = 0
-                        chord_buffer_off.append(msg_off)
-                elif msg:
-                    print('portyy', port) 
-                    self.play_note_wait( header['tempo'],msg,dur/1000,port,False, note.get('name'),track_midi)
-                 
-                else:
-                    raise Exception("whadya know, someting wong with mido player")
-                # if not chord_group and msg:
-                #     self.play_note_wait(msg, dur/1000, port, False, note.get('name'))
-
-            # pump the chord_buffer if anything is left
-        if len(chord_buffer) > 0:
-            print('play from buffer')
-            self.play_note_wait(header['tempo'],chord_buffer,dur/1000,port,False, note.get('name'),track_midi)
-            if not sustain or sustain == 0 or sustain == 2 or sustain == 3:
-                self.play_note_wait(header['tempo'],chord_buffer_off,0,port,False, note.get('name'),track_midi)
-                chord_buffer_off = [] 
-            chord_buffer = []
-        return return_notes
+        self.play_accurate(port, note_data, track_midi)
+           
+           
 
     def handle_decimal(self, note_in, halfstep_offset = 0):
         minus = 1
@@ -302,6 +273,15 @@ class ShowTime():
             fraction = fraction_threshold
         return str(fraction).replace('/', '.')
 
+    def convert_beat_to_dur_number(self, beat, bpm):
+        bps = bpm / 60.0
+        spb = 1/ bps # seconds per beat
+        mspb = spb # ms per beat
+        str_beat = str(beat).split(".")
+        fraction = int(str_beat[0])/float(str_beat[1]) 
+        return  fraction * mspb*4
+
+
     def convert_beat_to_dur_single(self, beat, bpm):
         bps = bpm / 60.0
         spb = 1/ bps # seconds per beat
@@ -312,7 +292,11 @@ class ShowTime():
         # assuming no non-decimal numbers
         # assuming last is not zero
         ##print(str_beat, 'beat')
-        fraction = int(str_beat[0])/float(str_beat[1]) 
+        fraction = None
+        try:
+            fraction = int(str_beat[0])/float(str_beat[1]) 
+        except:
+            raise Exception("you need 1.4 or 1.8, not "+ beat + " for the beat portion: ex: 1:1."+beat)
         if fraction < 0 : 
             # its a rest if its negative! 
             ##print('added_midi_note -1 ')
