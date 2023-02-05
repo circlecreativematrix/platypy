@@ -27,7 +27,7 @@ class MamlReader():
         self.convert = ConvertNote()
         self.show = ShowTime(self.convert)
         self.melody_types = { "note_beats", 'beat_and_string',"beat_and_named" ,"beat_and_notes"}
-        self.flags = {'staccatto': 'stac' , 'flags': 'fl', 'offset': 'off', 'multiply': 'mu', 'rest': 'rest',
+        self.flags = {'staccatto': 'stac' , 'flags': 'fl', 'offset': 'off', 'multiply': 'mult', 'rest': 'rest',
         'beats': 'beats', 'notes': 'notes', 'chord': 'chord', 'up': 'up'}
         #self.main()
 
@@ -101,6 +101,12 @@ class MamlReader():
             if finder:
                 found_copy = copy.deepcopy(finder)
                 note_output += found_copy
+        return note_output
+
+    def handle_simple_multiply(self, note_input , multiply= 1):
+        note_output = []
+        for i in range(0, multiply):
+           note_output += copy.deepcopy(note_input)
         return note_output
 
    
@@ -244,8 +250,8 @@ class MamlReader():
             note_off = copy.deepcopy(note)
             note_off['midi_type'] = 'note_off'
             if ts_hold['count'] > 0 :
-               #print('in off')
-                note['ts'] = ts_hold['value'] #+note.get('dur',0)/1000 
+                print('in off')
+                note_off['ts'] = ts_hold['value'] + note.get('dur',0)/1000 
                 ts_hold['count'] -= 1
             else:
                 if ts_hold['is_dirty']:
@@ -259,11 +265,11 @@ class MamlReader():
 
     def handle_songs(self):
         song_out = []
-        ts_sum = 0 
-        ts_hold = {"count": 0, "value": ts_sum, "is_dirty": False, 'ts_sum':0}
-        i = 0 
+        
         for song in self.songs:
-           
+            ts_sum = 0 
+            ts_hold = {"count": 0, "value": ts_sum, "is_dirty": False, 'ts_sum':0}
+            i = 0 
             song_data = {}
             song_data['header'] = self.header
             song_data['ch']= song.get('channel', 1)
@@ -331,7 +337,9 @@ class MamlReader():
                             # elif type(beats) == type("string"):
                             #     note_output += self.replace_notes_beats( beats, flags.get('melody', None), {'beats'})
                             #     is_filled = True
-   
+                        if flags.get('multiply'):
+                            note_output += self.handle_multiply( flags['melody'], flags.get('multiply',1))
+                            is_filled = True
                         if not is_filled: 
                             note_output += self.handle_multiply( flags['melody'], flags.get('multiply',1))
                         melody = flags.get('melody', None)
@@ -425,6 +433,7 @@ class MamlReader():
          
             if use_midi_file:
                 song_count = len(note_datas)
+                
                 self.show.midi = MidiHolder(song_count, self.header['tempo'] )
                 
                 for song in note_datas:
@@ -443,7 +452,8 @@ class MamlReader():
                 self.show.midi.save(self.args.get('midi'))
                 wait_to_complete = []
             if port_name_defined:
-                for song in note_datas:       
+                for song in note_datas: 
+                    print(song['name'], 'songname')      
                     threader = threading.Thread(target=self.show.thread_on, args=(port, song, None))
                     threader.start()
                     wait_to_complete.append(threader)

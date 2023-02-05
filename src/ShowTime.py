@@ -230,6 +230,7 @@ class ShowTime():
             
 
     def thread_on(self, port, note_data, track_midi = None, is_broadcast=True,):
+        print('threadonplay')
         self.start_time = time.time()
         header = note_data.get('header', {})
         start_key = header.get("start_key", None)
