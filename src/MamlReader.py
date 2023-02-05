@@ -835,6 +835,7 @@ class MamlReader():
             i +=1
         return note_output
 
+
     def named_beats_to_notes(self, named_notes, beats, tempo, sustain = 0 , octave = None, chord = None):
         note_output = []
         #convert = ConvertNote()
