@@ -1,5 +1,5 @@
 from ShowTime import ShowTime
-from ruamel import yaml
+
 import sys
 from sys import exit
 import mido
@@ -617,7 +617,7 @@ class MamlReader():
         # if is_output_note_beat_obj:
         #     note_beat_obj = {'notes': [], 'beats': []}
         
-        note_beats = re.split('\s+', notes)
+        note_beats = re.split(r'\s+', notes)
         for note_beat in note_beats:
             noter  = self.note_beat_split(note_beat)
            

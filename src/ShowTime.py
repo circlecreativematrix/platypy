@@ -1,6 +1,6 @@
 import logging
 import threading
-from ruamel import yaml
+from ruamel.yaml import YAML, YAMLError
 from datetime import datetime
 import mido
 import fractions
@@ -47,6 +47,7 @@ class ShowTime():
         self.convert = convert
         self.start_time = time.time()
         self.midi = None #definied in MamlReader main, right before thread call
+        self.yaml = YAML(typ="safe", pure=True)
     
         
     def get_cur_time(self):
@@ -57,8 +58,8 @@ class ShowTime():
     def use_file(self,path):
         with open(path, "r") as stream:
             try:
-                return yaml.safe_load(stream)
-            except yaml.YAMLError as exc:
+                return self.yaml.load(stream)
+            except YAMLError as exc:
                 print(exc)
 
 
