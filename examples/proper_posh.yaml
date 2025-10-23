@@ -50,10 +50,10 @@ songs:
   #   channel: 1
 
   - comment: this shows rest on first but not second
-    song: [[{mu: 1}, "ex8-mult-ex1"],
-            [{mu: 1},"ex8-mult-ex1", "ex8-mult-ex2", breath1],
-            [{mu: 1},"ex8-mult-ex3", "ex8-mult-ex4"],
-            [{mu: 1},"ex8-mult-ex4", "ex8-mult-ex5",breath1],
-           [{mu: 1},"ex8-mult-ex7","ex8-mult-ex4"],
+    song: [ "ex8-mult-ex1",
+            "ex8-mult-ex1", "ex8-mult-ex2", breath1,
+            "ex8-mult-ex3", "ex8-mult-ex4",
+            "ex8-mult-ex4", "ex8-mult-ex5",breath1,
+           "ex8-mult-ex7","ex8-mult-ex4",
             "ex8-mult-ex6"] #[ foo1, foo2,foo3, foo1, foo2, foo4]
     channel: 1

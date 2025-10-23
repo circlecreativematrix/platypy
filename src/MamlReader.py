@@ -967,8 +967,8 @@ class MamlReader():
                 flags['driver'] = True
                 continue
             if arg =='--list-drivers' or arg == '-l':
-                #mido.set_backend('mido.backends.rtmidi')
-               #print( mido.get_output_names())
+                mido.set_backend('mido.backends.rtmidi')
+                print( mido.get_output_names())
                 exit()
             if arg=='--output':
                 flags['midi'] = True

@@ -36,12 +36,12 @@ melody:
 
 songs: 
   - comment: this shows left side
-    song: [[{mu: 2}, "one", 'two', 'three'],
-            [{mu: 1}, "one" , "three", "two"]]
+    song: [ "one", 'two', 'three',
+             "one" , "three", "two"]
     channel: 2
 
   - comment: this shows right side  
-    song: [[{mu: 2}, 'alpha', 'beta'],
-          [{mu: 1}, 'beta', 'alpha']]
+    song: [ 'alpha', 'beta',
+           'beta', 'alpha']
     channel: 1
 
